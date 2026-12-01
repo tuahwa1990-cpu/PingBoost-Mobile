@@ -2,6 +2,7 @@ package com.pingboost.app.vpn
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import com.wireguard.android.backend.BackendException
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
@@ -35,11 +36,11 @@ class WireGuardManager(context: Context) {
 PrivateKey = MASUKKAN_PRIVATE_KEY_ANDA
 Address = 10.66.66.2/32
 DNS = 1.1.1.1
-MTU = 1400
+MTU = 1280
 
 [Peer]
 PublicKey = MASUKKAN_SERVER_PUBLIC_KEY
-Endpoint = IP_VPS_ANDA:51820
+Endpoint = engage.cloudflareclient.com:2408
 AllowedIPs = 0.0.0.0/0
 PersistentKeepalive = 25"""
 
@@ -92,11 +93,20 @@ PersistentKeepalive = 25"""
         }
     }
 
-    private fun isPackageInstalled(pkg: String): Boolean = try {
-        appContext.packageManager.getPackageInfo(pkg, PackageManager.GET_META_DATA)
-        true
-    } catch (_: Exception) {
-        false
+    private fun isPackageInstalled(pkg: String): Boolean {
+        val trimmed = pkg.trim()
+        if (trimmed.isEmpty()) return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.packageManager.getPackageInfo(trimmed, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.getPackageInfo(trimmed, 0)
+            }
+            true
+        } catch (_: Exception) {
+            appContext.packageManager.getLaunchIntentForPackage(trimmed) != null
+        }
     }
 
     private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
@@ -107,8 +117,16 @@ PersistentKeepalive = 25"""
                     it.startsWith("ExcludedApplications", ignoreCase = true)
             }
 
-        val validPackages = includedPackages.map { it.trim() }.filter { it.isNotEmpty() && isPackageInstalled(it) }
-        if (validPackages.isEmpty()) return normalizedLines.joinToString("\n")
+        val validPackages = includedPackages
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && isPackageInstalled(it) }
+            .distinct()
+
+        // Jika tiada pakej sah yang terpasang pada telefon, jangan masukkan IncludedApplications
+        // supaya terowong tidak menyekat sambungan internet secara keseluruhan.
+        if (validPackages.isEmpty()) {
+            return normalizedLines.joinToString("\n")
+        }
 
         val output = mutableListOf<String>()
         var inserted = false
