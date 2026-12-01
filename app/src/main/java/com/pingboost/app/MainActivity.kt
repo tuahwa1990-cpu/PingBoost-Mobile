@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                     if (enable) startDnsVpn(game, dns) else stopDnsVpn()
                 },
                 onToggleWireGuard = { enable, configText, splitPkgs ->
-                    if (enable) startWireGuard(configText, splitPkgs) else stopWireGuard()
+                    if (enable) startWireGuard(configText, (if (useExcludeMode) (splitPkgs + (if (bypassChrome) setOf("com.android.chrome") else emptySet())) else splitPkgs), if (useExcludeMode) SplitTunnelMode.EXCLUDE_SELECTED else SplitTunnelMode.INCLUDE_SELECTED) else stopWireGuard()
                 },
                 onToggleOverlay = { enable, region ->
                     toggleFloatingOverlay(enable, region)
@@ -97,10 +97,14 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, GameVpnService::class.java).apply { action = GameVpnService.ACTION_STOP })
     }
 
-    private fun startWireGuard(configText: String, splitPkgs: Set<String>) {
+    private fun startWireGuard(
+        configText: String,
+        splitPkgs: Set<String>,
+        mode: SplitTunnelMode = SplitTunnelMode.EXCLUDE_SELECTED
+    ) {
         runWithVpnPermission {
             stopDnsVpn()
-            lifecycleScope.launch { wgManager.connect(configText, splitPkgs) }
+            lifecycleScope.launch { wgManager.connect(configText, splitPkgs, mode) }
         }
     }
 
@@ -141,6 +145,10 @@ fun NetBoostApp(
     var selectedGame by remember { mutableStateOf(AppCatalog.defaultGames.first()) }
     var selectedRegion by remember { mutableStateOf(AppCatalog.serverRegions.first()) }
     var selectedDns by remember { mutableStateOf(AppCatalog.dnsOptions.first()) }
+
+    var useExcludeMode by remember { mutableStateOf(true) }
+    var bypassChrome by remember { mutableStateOf(true) }
+
     var wgConfig by remember { mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE) }
     var splitEnabled by remember { mutableStateOf(prefs.getBoolean("wg_split_enabled", false)) }
     var splitPackages by remember {
