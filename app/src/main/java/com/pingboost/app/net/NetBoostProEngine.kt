@@ -1,14 +1,18 @@
 package com.pingboost.app.net
 
 import android.content.Context
+import android.database.ContentObserver
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
+import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -117,14 +121,17 @@ object NetBoostProEngine {
     private var wifiSocket: DatagramSocket? = null
     private var cellSocket: DatagramSocket? = null
 
-    // Pemantau Auto-ON Dual-Path (Wi-Fi + Data SIM Serentak)
+    // Pemantau Auto-ON Dual-Path + Pengejut Laluan Selular Sekunder (tanpa Developer Options)
     private val autoWatcherStarted = AtomicBoolean(false)
+    private val cellWakeLockObj = Any()
     @Volatile private var autoWifiPresent = false
     @Volatile private var autoCellPresent = false
     @Volatile private var latestConfigText: String = ""
     @Volatile private var autoDualUiListener: ((Boolean, String) -> Unit)? = null
     private var autoWifiCb: ConnectivityManager.NetworkCallback? = null
     private var autoCellCb: ConnectivityManager.NetworkCallback? = null
+    private var cellWakeCb: ConnectivityManager.NetworkCallback? = null
+    private var mobileDataObserver: ContentObserver? = null
 
     private val safeDnsKeepWarm = byteArrayOf(
         0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -207,12 +214,7 @@ object NetBoostProEngine {
             }
         }
         if (!hasKa) {
-            val peerIdx = lines.indexOfFirst { it.trim().equals("[Peer]", ignoreCase = true) }
-            if (peerIdx >= 0) {
-                lines.add("PersistentKeepalive = $keepalive")
-            } else {
-                lines.add("PersistentKeepalive = $keepalive")
-            }
+            lines.add("PersistentKeepalive = $keepalive")
         }
         return lines.joinToString("\n")
     }
@@ -220,6 +222,20 @@ object NetBoostProEngine {
     fun isRrcWarmerActive(): Boolean = rrcRunning.get()
     fun isDualPathActive(): Boolean = dualRunning.get()
     fun hasBothWifiAndSim(): Boolean = autoWifiPresent && autoCellPresent
+
+    private fun isMobileDataToggleOn(context: Context): Boolean {
+        return try {
+            val cr = context.contentResolver
+            val main = Settings.Global.getInt(cr, "mobile_data", -1)
+            if (main == 1) return true
+            if (main == 0) return false
+            val s0 = Settings.Global.getInt(cr, "mobile_data0", 0)
+            val s1 = Settings.Global.getInt(cr, "mobile_data1", 0)
+            s0 == 1 || s1 == 1
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun getDualPathStatus(): String {
         if (!dualRunning.get()) {
@@ -241,9 +257,6 @@ object NetBoostProEngine {
         }
     }
 
-    // =========================================================================
-    // PEMANTAU AUTO-ON DUAL-PATH (AKTIF AUTOMATIK BILA WI-FI + SIM SERENTAK)
-    // =========================================================================
     fun setAutoDualPathUiListener(listener: ((Boolean, String) -> Unit)?) {
         autoDualUiListener = listener
         if (listener != null) {
@@ -261,10 +274,53 @@ object NetBoostProEngine {
         }
     }
 
+    // Kejutkan laluan Data SIM sekunder melalui requestNetwork apabila Wi-Fi & suis Data SIM kedua-duanya ON
+    private fun syncCellularKeepAliveRequest(appCtx: Context) {
+        val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val shouldWakeCell = autoWifiPresent && isMobileDataToggleOn(appCtx)
+        synchronized(cellWakeLockObj) {
+            if (shouldWakeCell) {
+                if (cellWakeCb == null) {
+                    val req = NetworkRequest.Builder()
+                        .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                        .build()
+                    val cb = object : ConnectivityManager.NetworkCallback() {
+                        override fun onAvailable(network: Network) {
+                            autoCellPresent = true
+                            evaluateAutoDualPath(appCtx)
+                        }
+
+                        override fun onLost(network: Network) {
+                            autoCellPresent = false
+                            evaluateAutoDualPath(appCtx)
+                        }
+                    }
+                    try {
+                        cm.requestNetwork(req, cb)
+                        cellWakeCb = cb
+                    } catch (_: Exception) {
+                        cellWakeCb = null
+                    }
+                }
+            } else {
+                cellWakeCb?.let { cb ->
+                    try { cm.unregisterNetworkCallback(cb) } catch (_: Exception) {}
+                }
+                cellWakeCb = null
+                if (!isMobileDataToggleOn(appCtx)) {
+                    autoCellPresent = false
+                }
+            }
+        }
+    }
+
     fun ensureAutoDualPathWatcher(context: Context, configText: String) {
         updateTrackedConfig(configText)
         val appCtx = context.applicationContext
         if (!autoWatcherStarted.compareAndSet(false, true)) {
+            syncCellularKeepAliveRequest(appCtx)
             evaluateAutoDualPath(appCtx)
             return
         }
@@ -285,11 +341,13 @@ object NetBoostProEngine {
         autoWifiCb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 autoWifiPresent = true
+                syncCellularKeepAliveRequest(appCtx)
                 evaluateAutoDualPath(appCtx)
             }
 
             override fun onLost(network: Network) {
                 autoWifiPresent = false
+                syncCellularKeepAliveRequest(appCtx)
                 evaluateAutoDualPath(appCtx)
             }
         }
@@ -301,18 +359,37 @@ object NetBoostProEngine {
             }
 
             override fun onLost(network: Network) {
-                autoCellPresent = false
-                evaluateAutoDualPath(appCtx)
+                if (!autoWifiPresent || !isMobileDataToggleOn(appCtx)) {
+                    autoCellPresent = false
+                    evaluateAutoDualPath(appCtx)
+                }
             }
         }
 
         try { cm.registerNetworkCallback(wReq, autoWifiCb!!) } catch (_: Exception) {}
         try { cm.registerNetworkCallback(cReq, autoCellCb!!) } catch (_: Exception) {}
+
+        // Pantau suis pantas Mobile Data jika pengguna tukar ON/OFF semasa Wi-Fi sedang bersambung
+        try {
+            val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    syncCellularKeepAliveRequest(appCtx)
+                    evaluateAutoDualPath(appCtx)
+                }
+            }
+            mobileDataObserver = obs
+            appCtx.contentResolver.registerContentObserver(
+                Settings.Global.getUriFor("mobile_data"),
+                false,
+                obs
+            )
+        } catch (_: Exception) {}
     }
 
     fun evaluateAutoDualPath(context: Context) {
         val appCtx = context.applicationContext
-        if (autoWifiPresent && autoCellPresent) {
+        val bothReady = autoWifiPresent && autoCellPresent && isMobileDataToggleOn(appCtx)
+        if (bothReady) {
             if (!dualRunning.get()) {
                 startDualPath(appCtx, latestConfigText) { st ->
                     notifyAutoDualUi(dualRunning.get(), st)
@@ -369,9 +446,6 @@ object NetBoostProEngine {
         try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
     }
 
-    // =========================================================================
-    // ENJIN AUTO-MTU + AUTO-KA TERPANTAS (1-KLIK)
-    // =========================================================================
     suspend fun autoTuneMtuAndKeepalive(
         context: Context,
         configText: String
@@ -388,7 +462,6 @@ object NetBoostProEngine {
             else -> "Rangkaian Aktif"
         }
 
-        // Ukur bacaan asas ping & jitter untuk tentukan KA terpantas/paling stabil
         val probeTarget = if (host.isNotBlank()) host else "1.1.1.1"
         val isV6 = probeTarget.contains(":")
         val pingBin = if (isV6) "/system/bin/ping6" else "/system/bin/ping"
@@ -411,10 +484,7 @@ object NetBoostProEngine {
         }
         val jitterMs = if (samples.size > 1) jitSum / (samples.size - 1) else 3.0
 
-        // Pilih MTU terpantas & tanpa fragmentasi (lalai selamat 1280 untuk Data SIM / IPv6)
         val bestMtu = selectFastestPassingMtu(probeTarget, isCellOnly = !isWifi)
-
-        // Pilih KA terpantas & stabil (lalai 15s untuk Data SIM/Dual-Path/jitter, 25s jika Wi-Fi gentian sangat stabil)
         val bestKa = if (isWifi && !autoCellPresent && samples.size >= 4 && jitterMs < 3.5 && avgMs < 18.0) {
             25
         } else {
@@ -432,7 +502,6 @@ object NetBoostProEngine {
 
     private fun selectFastestPassingMtu(host: String, isCellOnly: Boolean): Int {
         if (host.contains(":")) return 1280
-        // Data SIM diutamakan 1280 (elak fragmentasi 464XLAT); uji 1320 hanya jika jelas lebih pantas
         val candidates = if (isCellOnly) listOf(1280, 1320) else listOf(1280, 1320, 1380)
         var bestMtu = 1280
         var bestRtt = Double.MAX_VALUE
@@ -452,7 +521,6 @@ object NetBoostProEngine {
                         .toList()
                     if (times.isNotEmpty()) {
                         val avg = times.average()
-                        // Pilih MTU lebih besar hanya jika sekurang-kurangnya sama pantas atau lebih pantas daripada 1280
                         if (wgMtu == 1280) {
                             bestMtu = 1280
                             bestRtt = avg

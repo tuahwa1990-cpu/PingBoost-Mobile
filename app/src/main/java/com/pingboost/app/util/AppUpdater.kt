@@ -180,6 +180,7 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.38" -> "• Baiki Auto-ON Dual-Path: kejutkan laluan Data SIM sekunder secara automatik bila Wi-Fi & Data SIM hidup serentak (tanpa perlu Developer Options)"
         "1.3.37" -> "• Auto-ON Dual-Path secara automatik bila Wi-Fi & Data SIM hidup serentak\n• Auto-Setup Penuh 1-Klik (WARP Unik + Endpoint + Auto-MTU 1280/terpantas + Auto-KA 15s/terpantas)\n• Tambah butang Auto-MTU + KA Terpantas (1-Klik)"
         "1.3.36" -> "• Auto-Setup WARP Unik (1-Klik & automatik pada pemasangan baharu)"
         "1.3.35" -> "• Dual-Stack IPv6 Native WARP Auto-Scan (pintas terjemahan 464XLAT/CGNAT telco)\n• OS Low-Latency Lock (PARTIAL_WAKE_LOCK + WIFI_MODE_FULL_LOW_LATENCY + 450ms cDRX)\n• Penimbal soket 32KB anti-bufferbloat + Arbitrator Direct vs VPS"
