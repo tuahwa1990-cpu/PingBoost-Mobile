@@ -414,6 +414,36 @@ fun WireGuardVpsScreen(
                                 Checkbox(checked = checked, onCheckedChange = { onTogglePkg(g.packageName) }, colors = CheckboxDefaults.colors(checkedColor = AccentRed))
                                 Text(g.name, color = TextPrimary, fontSize = 13.sp)
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = customPkgInput,
+                                    onValueChange = { customPkgInput = it.trim() },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    placeholder = { Text("com.contoh.app", fontSize = 12.sp) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        val clean = customPkgInput.trim()
+                                        if (clean.contains(".")) {
+                                            val updated = customPackages + clean
+                                            customPackages = updated
+                                            prefs.edit().putStringSet("wg_custom_pkgs", updated).apply()
+                                            if (!splitPackages.contains(clean)) {
+                                                onTogglePkg(clean)
+                                            }
+                                            customPkgInput = ""
+                                        }
+                                    }
+                                ) {
+                                    Text("+ App", fontSize = 12.sp)
+                                }
+                            }
                         }
                     }
                 }
