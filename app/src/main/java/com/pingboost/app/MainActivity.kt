@@ -210,9 +210,7 @@ fun NetBoostApp(
     var wgConfig by remember { mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE) }
     var splitEnabled by remember { mutableStateOf(prefs.getBoolean("wg_split_enabled", false)) }
     var autoReconnectEnabled by remember { mutableStateOf(prefs.getBoolean("wg_auto_reconnect", true)) }
-    var customPackages by remember {
-        mutableStateOf(prefs.getStringSet("wg_custom_pkgs", emptySet())?.toSet() ?: emptySet())
-    }
+    var customPackages by remember { mutableStateOf(prefs.getStringSet("wg_custom_pkgs", emptySet())?.toSet() ?: emptySet()) }
     var splitPackages by remember {
         mutableStateOf(prefs.getStringSet("wg_split_pkgs", setOf("com.mobile.legends")) ?: setOf("com.mobile.legends"))
     }
@@ -273,7 +271,8 @@ fun NetBoostApp(
                             customPackages = updated
                             prefs.edit().putStringSet("wg_custom_pkgs", updated).apply()
                             if (!splitPackages.contains(clean)) {
-                                onTogglePkg(clean)
+                                val next = splitPackages + clean
+                                prefs.edit().putStringSet("wg_split_pkgs", next).apply()
                             }
                         }
                     },
@@ -310,14 +309,151 @@ fun HomeScreen(s: UiStrings, games: List<GameItem>, selectedGame: GameItem, isVp
     val ctx = LocalContext.current
     val ram = remember(ctx) { getMemoryUsage(ctx) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {customPkgInput = ""
+        item {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row { Text("NET", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("BOOST", color = AccentRed, fontWeight = FontWeight.Black, fontSize = 22.sp) }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(if (isVpnActive) Color(0xFF103320) else Color(0xFF2B181D)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    val label = when { isWgMode -> "VPS WG • ${ping}ms"; isVpnActive -> "DNS BOOST • ${ping}ms"; else -> s.standby }
+                    Text(label, color = if (isVpnActive) AccentGreen else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (isVpnActive) {
+            item {
+                Card(colors = CardDefaults.cardColors(Color(0xFF261016)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentRed, RoundedCornerShape(16.dp))) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isWgMode) s.activeWg else s.activeDns, color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (isWgMode) s.fullTunnel else selectedGame.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        Button(onClick = onStop, colors = ButtonDefaults.buttonColors(AccentRed)) { Text(s.stop, color = Color.White) }
+                    }
+                }
+            }
+        }
+        item { Text(s.myGames, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        items(games) { g ->
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(14.dp))) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2E141B)), contentAlignment = Alignment.Center) { Icon(Icons.Default.SportsEsports, null, tint = AccentRed) }
+                        Spacer(Modifier.width(12.dp))
+                        Column { Text(g.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text("${g.recommendedRegion} • ${g.genre}", color = TextMuted, fontSize = 12.sp) }
+                    }
+                    Button(onClick = { onOptimize(g) }, colors = ButtonDefaults.buttonColors(AccentRed), shape = RoundedCornerShape(50)) { Text(s.optimize, color = Color.White, fontSize = 12.sp) }
+                }
+            }
+        }
+        item {
+            Text(s.deviceMonitor, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatCard(s.ramMemory, ram, Icons.Default.Memory, Modifier.weight(1f))
+                StatCard(s.livePing, if (ping > 0) "${ping} ms" else s.measuring, Icons.Default.Wifi, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun WireGuardVpsScreen(
+    s: UiStrings, configText: String, isWgActive: Boolean, errorMsg: String?,
+    splitEnabled: Boolean, splitPackages: Set<String>, games: List<GameItem>,
+    onConfigChange: (String) -> Unit, onToggleSplit: (Boolean) -> Unit,
+    onTogglePkg: (String) -> Unit,
+    onAddCustomPkg: (String) -> Unit = {}, onToggleWg: (Boolean) -> Unit,
+    gameRouteResult: String = "", onTestGameRoute: () -> Unit = {},
+    reconnectStatus: String? = null,
+    autoReconnectEnabled: Boolean = true,
+    onToggleAutoReconnect: (Boolean) -> Unit = {}
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text(s.vpsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onTestGameRoute, modifier = Modifier.fillMaxWidth()) {
+                        Text("Test Game Route")
+                    }
+                    if (gameRouteResult.isNotEmpty()) {
+                        Text(gameRouteResult, color = TextPrimary, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(s.wgStatus, color = TextMuted, fontSize = 12.sp)
+                        Text(if (isWgActive) s.connected else s.disconnected, color = if (isWgActive) AccentGreen else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        if (!reconnectStatus.isNullOrBlank()) {
+                            Text(reconnectStatus, color = AccentGreen, fontSize = 12.sp)
+                        }
+                    }
+                    Button(onClick = { onToggleWg(!isWgActive) }, colors = ButtonDefaults.buttonColors(if (isWgActive) Color(0xFF2E141B) else AccentRed)) {
+                        Text(if (isWgActive) s.disconnect else s.connectVps, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (!errorMsg.isNullOrBlank()) {
+            item {
+                Card(colors = CardDefaults.cardColors(Color(0xFF3B1219)), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("Error: $errorMsg", color = Color(0xFFFF8A80), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.splitTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(s.splitDesc, color = TextMuted, fontSize = 12.sp)
+                        }
+                        Switch(checked = splitEnabled, onCheckedChange = onToggleSplit, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentRed))
+                    }
+                    if (splitEnabled) {
+                        HorizontalDivider(color = CardBorder)
+                        games.forEach { g ->
+                            val checked = splitPackages.contains(g.packageName)
+                            Row(Modifier.fillMaxWidth().clickable { onTogglePkg(g.packageName) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = checked, onCheckedChange = { onTogglePkg(g.packageName) }, colors = CheckboxDefaults.colors(checkedColor = AccentRed))
+                                Text(g.name, color = TextPrimary, fontSize = 13.sp)
+                            }
+                        }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            var customPkgInputText by remember { mutableStateOf("") }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = customPkgInputText,
+                                    onValueChange = { customPkgInputText = it.trim() },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    placeholder = { Text("com.contoh.app", fontSize = 12.sp) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        if (customPkgInputText.isNotBlank()) {
+                                            onAddCustomPkg(customPkgInputText)
+                                            customPkgInputText = ""
                                         }
                                     }
                                 ) {
                                     Text("+ App", fontSize = 12.sp)
                                 }
                             }
-                        }
                     }
                 }
             }
