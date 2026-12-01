@@ -404,6 +404,15 @@ fun WireGuardVpsScreen(
             val prefs = appCtx.getSharedPreferences("netboost_tuning", android.content.Context.MODE_PRIVATE)
             var selectedMtu by remember { mutableStateOf(prefs.getString("mtu_mode", "Auto") ?: "Auto") }
             var selectedKa by remember { mutableStateOf(prefs.getString("ka_mode", "Auto") ?: "Auto") }
+            val mtuKaSyncPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("netboost_tuning", android.content.Context.MODE_PRIVATE)
+            androidx.compose.runtime.DisposableEffect(mtuKaSyncPrefs) {
+                val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, _ ->
+                    selectedMtu = sp.getString("mtu_mode", "1280") ?: "1280"
+                    selectedKa = sp.getString("ka_mode", "15") ?: "15"
+                }
+                mtuKaSyncPrefs.registerOnSharedPreferenceChangeListener(listener)
+                onDispose { mtuKaSyncPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+            }
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardDark),
                 shape = RoundedCornerShape(16.dp),
@@ -474,8 +483,6 @@ fun WireGuardVpsScreen(
                     .putString("mtu_mode", mtuVal.toString())
                     .putString("ka_mode", kaVal.toString())
                     .apply()
-                selectedMtu = mtuVal.toString()
-                selectedKa = kaVal.toString()
             }
 
             androidx.compose.runtime.DisposableEffect(Unit) {
