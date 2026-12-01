@@ -180,6 +180,7 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.41" -> "• Panel VPS/WG dijadikan paparan utama sebaik sahaja app dibuka\n• Tema baharu Cyber Neon Luxury berwarna-warni dengan latar aurora bergerak pada semua panel\n• Reaktor Ping Booster HUD berputar, radar sonar & graf gelombang kestabilan langsung ketika aktif"
         "1.3.40" -> "• Ikon aplikasi baharu NetBoost bertema futuristik (Meter Ping Neon + Kilat Turbo + Gelombang Isyarat)\n• Sokongan Adaptive Icon & Themed Icon Android moden"
         "1.3.39" -> "• Sistem Lesen Hardware ID (ECDSA P-256) untuk langganan Bulanan & Tahunan\n• Paparan Hardware ID & butang salin terbina dalam aplikasi + status baki hari lesen"
         "1.3.38" -> "• Baiki Auto-ON Dual-Path: kejutkan laluan Data SIM sekunder secara automatik bila Wi-Fi & Data SIM hidup serentak (tanpa perlu Developer Options)"

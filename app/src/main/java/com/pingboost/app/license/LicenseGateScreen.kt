@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -40,58 +41,79 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pingboost.app.ui.CyberLiveBackdrop
+import com.pingboost.app.ui.CyberSpectrumLine
+import com.pingboost.app.ui.MiniCyberEqualizer
+import com.pingboost.app.ui.rememberLiveBoostSnapshot
 
-private val BgDark = Color(0xFF140D12)
-private val CardDark = Color(0xFF1E141B)
-private val BorderSubtle = Color(0xFF3A2835)
+private val CardGlass = Color(0xCC16102B)
+private val AccentCyanUi = Color(0xFF00E5FF)
 private val AccentGreenUi = Color(0xFF00E676)
-private val AccentPurpleUi = Color(0xFF7B61FF)
+private val AccentPurpleUi = Color(0xFF8B5CF6)
+private val AccentPinkUi = Color(0xFFFF1E8A)
 private val AccentRedUi = Color(0xFFFF5252)
-private val TextMutedUi = Color(0xFFB39EB5)
+private val TextMutedUi = Color(0xFFCBBEE6)
 
 @Composable
 fun LicenseGateWrapper(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     var status by remember { mutableStateOf(LicenseManager.getLicenseStatus(ctx)) }
     var showLicenseModal by remember { mutableStateOf(false) }
+    val liveSnap = rememberLiveBoostSnapshot()
 
     LaunchedEffect(Unit) {
         LicenseManager.syncNetworkTime(ctx)
         status = LicenseManager.getLicenseStatus(ctx)
     }
 
-    if (!status.isValid) {
-        LicenseActivationFullScreen(
-            status = status,
-            onActivated = { newStatus -> status = newStatus }
-        )
-    } else {
-        Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Latar belakang aurora warna-warni bergerak pada SEMUA panel aplikasi
+        CyberLiveBackdrop(boostActive = liveSnap.anyEngineActive)
+
+        if (!status.isValid) {
+            LicenseActivationFullScreen(
+                status = status,
+                onActivated = { newStatus -> status = newStatus }
+            )
+        } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF1B1118))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xE6140D2B),
+                                    Color(0xE61E113A),
+                                    Color(0xE60E1B33)
+                                )
+                            )
+                        )
                         .clickable { showLicenseModal = true }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Lesen ${status.planLabel} · Baki ${status.daysRemaining}h (${status.expiryDateText})",
-                        color = AccentGreenUi,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MiniCyberEqualizer(active = liveSnap.anyEngineActive)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${status.planLabel} · Baki ${status.daysRemaining}h (${status.expiryDateText})",
+                            color = AccentGreenUi,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                     Text(
                         text = "ID / Lesen",
-                        color = AccentPurpleUi,
+                        color = AccentCyanUi,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
                 }
+                CyberSpectrumLine(active = liveSnap.anyEngineActive)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -126,20 +148,30 @@ private fun LicenseActivationFullScreen(
     var isError by remember { mutableStateOf(status.errorMessage.isNotEmpty()) }
     var copiedMsg by remember { mutableStateOf("") }
 
+    val cyberBorder = Brush.linearGradient(
+        listOf(AccentCyanUi, AccentPurpleUi, AccentPinkUi, AccentGreenUi)
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BgDark)
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "Aktivasi Lesen NetBoost",
+            text = "NETBOOST PRO",
+            color = AccentCyanUi,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontFamily = FontFamily.Monospace
+        )
+        Text(
+            text = "Aktivasi Lesen",
             color = Color.White,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -151,27 +183,26 @@ private fun LicenseActivationFullScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Kad Hardware ID
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardDark, RoundedCornerShape(14.dp))
-                .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+                .background(CardGlass, RoundedCornerShape(16.dp))
+                .border(1.4.dp, cyberBorder, RoundedCornerShape(16.dp))
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = "HARDWARE ID TELEFON ANDA",
-                color = TextMutedUi,
+                color = AccentCyanUi,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = status.hardwareId,
                 color = AccentGreenUi,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -199,32 +230,31 @@ private fun LicenseActivationFullScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Kad Aktifkan Lesen
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardDark, RoundedCornerShape(14.dp))
-                .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+                .background(CardGlass, RoundedCornerShape(16.dp))
+                .border(1.4.dp, cyberBorder, RoundedCornerShape(16.dp))
                 .padding(16.dp)
         ) {
             Text(
                 text = "AKTIFKAN LESEN",
-                color = TextMutedUi,
+                color = AccentPinkUi,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF100A0E), RoundedCornerShape(10.dp))
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+                    .background(Color(0xAA0A0718), RoundedCornerShape(10.dp))
+                    .border(1.dp, AccentPurpleUi.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     .padding(12.dp)
             ) {
                 if (keyInput.isEmpty()) {
                     Text(
                         text = "Tampal kunci lesen (bermula NB1-...) di sini",
-                        color = Color(0xFF6F5D70),
+                        color = Color(0xFF7D6F9B),
                         fontSize = 12.sp
                     )
                 }
@@ -236,7 +266,7 @@ private fun LicenseActivationFullScreen(
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace
                     ),
-                    cursorBrush = SolidColor(AccentGreenUi),
+                    cursorBrush = SolidColor(AccentCyanUi),
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 5
                 )
@@ -253,9 +283,9 @@ private fun LicenseActivationFullScreen(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(Color(0xFF332430))
+                    colors = ButtonDefaults.buttonColors(Color(0xFF2D2152))
                 ) {
-                    Text("Tampal", color = Color.White, fontSize = 12.sp)
+                    Text("Tampal", color = AccentCyanUi, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Button(
@@ -275,7 +305,7 @@ private fun LicenseActivationFullScreen(
                         "Aktifkan Lesen",
                         color = Color.Black,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
@@ -301,11 +331,12 @@ private fun LicenseManageOverlay(
     val ctx = LocalContext.current
     var newKey by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
+    val cyberBorder = Brush.linearGradient(listOf(AccentCyanUi, AccentPurpleUi, AccentPinkUi, AccentGreenUi))
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xCC000000))
+            .background(Color(0xCC060410))
             .clickable { onDismiss() }
             .padding(20.dp),
         contentAlignment = Alignment.Center
@@ -313,16 +344,16 @@ private fun LicenseManageOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardDark, RoundedCornerShape(16.dp))
-                .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+                .background(Color(0xF0150F2B), RoundedCornerShape(18.dp))
+                .border(1.5.dp, cyberBorder, RoundedCornerShape(18.dp))
                 .clickable(enabled = false) {}
                 .padding(16.dp)
         ) {
             Text(
                 text = "Maklumat Lesen NetBoost",
-                color = Color.White,
+                color = AccentCyanUi,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text("Hardware ID: ${status.hardwareId}", color = AccentGreenUi, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
@@ -339,7 +370,7 @@ private fun LicenseManageOverlay(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(AccentPurpleUi)
             ) {
-                Text("Salin Hardware ID", color = Color.White, fontSize = 12.sp)
+                Text("Salin Hardware ID", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -348,18 +379,18 @@ private fun LicenseManageOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF100A0E), RoundedCornerShape(8.dp))
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(8.dp))
+                    .background(Color(0xAA0A0718), RoundedCornerShape(8.dp))
+                    .border(1.dp, AccentPurpleUi.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                     .padding(10.dp)
             ) {
                 if (newKey.isEmpty()) {
-                    Text("Tampal kunci lesen baharu (NB1-...)", color = Color(0xFF6F5D70), fontSize = 11.sp)
+                    Text("Tampal kunci lesen baharu (NB1-...)", color = Color(0xFF7D6F9B), fontSize = 11.sp)
                 }
                 BasicTextField(
                     value = newKey,
                     onValueChange = { newKey = it },
                     textStyle = TextStyle(color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
-                    cursorBrush = SolidColor(AccentGreenUi),
+                    cursorBrush = SolidColor(AccentCyanUi),
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 4
                 )
@@ -370,7 +401,7 @@ private fun LicenseManageOverlay(
                 Button(
                     onClick = { onDismiss() },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(Color(0xFF332430))
+                    colors = ButtonDefaults.buttonColors(Color(0xFF2D2152))
                 ) {
                     Text("Tutup", color = Color.White, fontSize = 12.sp)
                 }
@@ -387,7 +418,7 @@ private fun LicenseManageOverlay(
                     modifier = Modifier.weight(1.3f),
                     colors = ButtonDefaults.buttonColors(AccentGreenUi)
                 ) {
-                    Text("Aktifkan", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Aktifkan", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
 
