@@ -109,6 +109,18 @@ PersistentKeepalive = 25"""
         }
     }
 
+    private fun expandPackageCandidates(pkg: String): List<String> {
+        val trimmed = pkg.trim()
+        return when (trimmed) {
+            "com.mobile.legends" -> listOf(
+                "com.mobile.legends",
+                "com.mobilelegends.mi",
+                "com.mobile.legends.vng"
+            )
+            else -> listOf(trimmed)
+        }
+    }
+
     private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
         val normalizedLines = normalizeConfigText(rawConfig)
             .lines()
@@ -118,12 +130,11 @@ PersistentKeepalive = 25"""
             }
 
         val validPackages = includedPackages
+            .flatMap { expandPackageCandidates(it) }
             .map { it.trim() }
             .filter { it.isNotEmpty() && isPackageInstalled(it) }
             .distinct()
 
-        // Jika tiada pakej sah yang terpasang pada telefon, jangan masukkan IncludedApplications
-        // supaya terowong tidak menyekat sambungan internet secara keseluruhan.
         if (validPackages.isEmpty()) {
             return normalizedLines.joinToString("\n")
         }
