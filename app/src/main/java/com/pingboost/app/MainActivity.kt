@@ -20,18 +20,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import com.pingboost.app.model.*
 import com.pingboost.app.network.PingAnalyzer
 import com.pingboost.app.vpn.GameVpnService
+import com.pingboost.app.vpn.WireGuardManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val BgDark = Color(0xFF0D0A0B)
 private val CardDark = Color(0xFF1A1215)
@@ -42,6 +45,7 @@ private val TextPrimary = Color(0xFFF5F5F5)
 private val TextMuted = Color(0xFFA08C91)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var wgManager: WireGuardManager
     private var pendingStartAction: (() -> Unit)? = null
     private val vpnLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == RESULT_OK) pendingStartAction?.invoke()
@@ -50,15 +54,32 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wgManager = WireGuardManager(this)
         setContent {
-            PingBoostApp(onToggleVpn = { enable, game, dns ->
-                if (enable) startVpn(game, dns) else stopVpn()
-            })
+            NetBoostApp(
+                onToggleDnsVpn = { enable, game, dns ->
+                    if (enable) startDnsVpn(game, dns) else stopDnsVpn()
+                },
+                onToggleWireGuard = { enable, configText ->
+                    if (enable) startWireGuard(configText) else stopWireGuard()
+                }
+            )
         }
     }
 
-    private fun startVpn(game: GameItem, dns: DnsOption) {
-        val action: () -> Unit = {
+    private fun runWithVpnPermission(action: () -> Unit) {
+        val prep = VpnService.prepare(this)
+        if (prep != null) {
+            pendingStartAction = action
+            vpnLauncher.launch(prep)
+        } else {
+            action()
+        }
+    }
+
+    private fun startDnsVpn(game: GameItem, dns: DnsOption) {
+        runWithVpnPermission {
+            lifecycleScope.launch { wgManager.disconnect() }
             startService(Intent(this, GameVpnService::class.java).apply {
                 this.action = GameVpnService.ACTION_START
                 putExtra(GameVpnService.EXTRA_PACKAGE, game.packageName)
@@ -66,28 +87,51 @@ class MainActivity : ComponentActivity() {
                 putExtra(GameVpnService.EXTRA_DNS_SECONDARY, dns.secondary)
             })
         }
-        val prep = VpnService.prepare(this)
-        if (prep != null) { pendingStartAction = action; vpnLauncher.launch(prep) } else action()
     }
 
-    private fun stopVpn() {
+    private fun stopDnsVpn() {
         startService(Intent(this, GameVpnService::class.java).apply { action = GameVpnService.ACTION_STOP })
+    }
+
+    private fun startWireGuard(configText: String) {
+        runWithVpnPermission {
+            stopDnsVpn()
+            lifecycleScope.launch { wgManager.connect(configText) }
+        }
+    }
+
+    private fun stopWireGuard() {
+        lifecycleScope.launch { wgManager.disconnect() }
     }
 }
 
 @Composable
-fun PingBoostApp(onToggleVpn: (Boolean, GameItem, DnsOption) -> Unit) {
+fun NetBoostApp(
+    onToggleDnsVpn: (Boolean, GameItem, DnsOption) -> Unit,
+    onToggleWireGuard: (Boolean, String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
+
     var tab by remember { mutableIntStateOf(0) }
     var selectedGame by remember { mutableStateOf(AppCatalog.defaultGames.first()) }
     var selectedRegion by remember { mutableStateOf(AppCatalog.serverRegions.first()) }
     var selectedDns by remember { mutableStateOf(AppCatalog.dnsOptions.first()) }
-    val isVpnActive by GameVpnService.isRunning.collectAsState()
+    var wgConfig by remember {
+        mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE)
+    }
+
+    val isDnsActive by GameVpnService.isRunning.collectAsState()
+    val isWgActive by WireGuardManager.isWgActive.collectAsState()
+    val wgError by WireGuardManager.wgError.collectAsState()
+    val isAnyVpnActive = isDnsActive || isWgActive
+
     val analyzer = remember { PingAnalyzer() }
     var ping by remember { mutableLongStateOf(0L) }
     var jitter by remember { mutableLongStateOf(0L) }
     var history by remember { mutableStateOf(listOf<Long>()) }
 
-    LaunchedEffect(selectedRegion, isVpnActive) {
+    LaunchedEffect(selectedRegion, isAnyVpnActive) {
         analyzer.reset()
         while (true) {
             val s = analyzer.measureServer(selectedRegion.host, selectedRegion.port)
@@ -103,14 +147,33 @@ fun PingBoostApp(onToggleVpn: (Boolean, GameItem, DnsOption) -> Unit) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") }, colors = navColors())
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text("Regions") }, colors = navColors())
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text("Monitor") }, colors = navColors())
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text("VPS/WG") }, colors = navColors())
             }
         }
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).background(Brush.verticalGradient(listOf(Color(0xFF240B12), BgDark)))) {
             when (tab) {
-                0 -> HomeScreen(AppCatalog.defaultGames, selectedGame, isVpnActive, ping, { g -> selectedGame = g; onToggleVpn(true, g, selectedDns); tab = 2 }, { onToggleVpn(false, selectedGame, selectedDns) })
+                0 -> HomeScreen(
+                    games = AppCatalog.defaultGames,
+                    selectedGame = selectedGame,
+                    isVpnActive = isAnyVpnActive,
+                    isWgMode = isWgActive,
+                    ping = ping,
+                    onOptimize = { g -> selectedGame = g; onToggleDnsVpn(true, g, selectedDns); tab = 2 },
+                    onStop = { onToggleDnsVpn(false, selectedGame, selectedDns); onToggleWireGuard(false, wgConfig) }
+                )
                 1 -> RegionsScreen(AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
-                2 -> OptimizationScreen(selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isVpnActive, ping, jitter, history, { d -> selectedDns = d; if (isVpnActive) onToggleVpn(true, selectedGame, d) }, { onToggleVpn(it, selectedGame, selectedDns) })
+                2 -> OptimizationScreen(selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) })
+                3 -> WireGuardVpsScreen(
+                    configText = wgConfig,
+                    isWgActive = isWgActive,
+                    errorMsg = wgError,
+                    onConfigChange = { newText ->
+                        wgConfig = newText
+                        prefs.edit().putString("wg_config", newText).apply()
+                    },
+                    onToggleWg = { enable -> onToggleWireGuard(enable, wgConfig) }
+                )
             }
         }
     }
@@ -119,15 +182,21 @@ fun PingBoostApp(onToggleVpn: (Boolean, GameItem, DnsOption) -> Unit) {
 @Composable private fun navColors() = NavigationBarItemDefaults.colors(selectedIconColor = AccentRed, selectedTextColor = AccentRed, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted, indicatorColor = Color(0xFF2E141B))
 
 @Composable
-fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boolean, ping: Long, onOptimize: (GameItem) -> Unit, onStop: () -> Unit) {
-    val ctx = LocalContext.current; val ram = remember(ctx) { getMemoryUsage(ctx) }
+fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boolean, isWgMode: Boolean, ping: Long, onOptimize: (GameItem) -> Unit, onStop: () -> Unit) {
+    val ctx = LocalContext.current
+    val ram = remember(ctx) { getMemoryUsage(ctx) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row { Text("PING", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("BOOST", color = AccentRed, fontWeight = FontWeight.Black, fontSize = 22.sp) }
+                Row { Text("NET", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("BOOST", color = AccentRed, fontWeight = FontWeight.Black, fontSize = 22.sp) }
                 Box(Modifier.clip(RoundedCornerShape(50)).background(if (isVpnActive) Color(0xFF103320) else Color(0xFF2B181D)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Text(if (isVpnActive) "OPTIMIZED • ${ping}ms" else "STANDBY", color = if (isVpnActive) AccentGreen else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    val label = when {
+                        isWgMode -> "VPS WG • ${ping}ms"
+                        isVpnActive -> "DNS BOOST • ${ping}ms"
+                        else -> "STANDBY"
+                    }
+                    Text(label, color = if (isVpnActive) AccentGreen else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -135,7 +204,10 @@ fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boole
             item {
                 Card(colors = CardDefaults.cardColors(Color(0xFF261016)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentRed, RoundedCornerShape(16.dp))) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) { Text("Active Route", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text(selectedGame.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isWgMode) "Active WireGuard VPS" else "Active DNS Route", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (isWgMode) "Full Tunnel Routing" else selectedGame.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
                         Button(onClick = onStop, colors = ButtonDefaults.buttonColors(AccentRed)) { Text("Stop", color = Color.White) }
                     }
                 }
@@ -162,6 +234,61 @@ fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boole
                 StatCard("Live Ping", if (ping > 0) "${ping} ms" else "Measuring...", Icons.Default.Wifi, Modifier.weight(1f))
             }
             Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun WireGuardVpsScreen(
+    configText: String,
+    isWgActive: Boolean,
+    errorMsg: String?,
+    onConfigChange: (String) -> Unit,
+    onToggleWg: (Boolean) -> Unit
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("VPS WireGuard Tunnel", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Tampal konfigurasi .conf WireGuard daripada pelayan VPS anda untuk penghalaan trafik penuh.", color = TextMuted, fontSize = 13.sp)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("Status WireGuard", color = TextMuted, fontSize = 12.sp)
+                        Text(if (isWgActive) "CONNECTED (VPS)" else "DISCONNECTED", color = if (isWgActive) AccentGreen else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    }
+                    Button(
+                        onClick = { onToggleWg(!isWgActive) },
+                        colors = ButtonDefaults.buttonColors(if (isWgActive) Color(0xFF2E141B) else AccentRed)
+                    ) {
+                        Text(if (isWgActive) "Disconnect" else "Connect VPS", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (!errorMsg.isNullOrBlank()) {
+            item {
+                Card(colors = CardDefaults.cardColors(Color(0xFF3B1219)), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("Ralat: $errorMsg", color = Color(0xFFFF8A80), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
+        item {
+            Text("Konfigurasi WireGuard (.conf)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = configText,
+                onValueChange = onConfigChange,
+                modifier = Modifier.fillMaxWidth().height(260.dp),
+                textStyle = LocalTextStyle.current.copy(color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AccentRed,
+                    unfocusedBorderColor = CardBorder,
+                    focusedContainerColor = Color(0xFF120B0D),
+                    unfocusedContainerColor = Color(0xFF120B0D)
+                )
+            )
         }
     }
 }

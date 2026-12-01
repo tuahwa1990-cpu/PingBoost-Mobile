@@ -22,6 +22,6 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PingBoost-Debug-APK
+          name: NetBoost-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
