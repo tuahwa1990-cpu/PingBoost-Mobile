@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn(game: GameItem, dns: DnsOption) {
-        val action = {
+        val action: () -> Unit = {
             startService(Intent(this, GameVpnService::class.java).apply {
                 this.action = GameVpnService.ACTION_START
                 putExtra(GameVpnService.EXTRA_PACKAGE, game.packageName)
@@ -120,7 +120,7 @@ fun PingBoostApp(onToggleVpn: (Boolean, GameItem, DnsOption) -> Unit) {
 
 @Composable
 fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boolean, ping: Long, onOptimize: (GameItem) -> Unit, onStop: () -> Unit) {
-    val ram = remember(LocalContext.current) { getMemoryUsage(LocalContext.current) }
+    val ctx = LocalContext.current; val ram = remember(ctx) { getMemoryUsage(ctx) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Spacer(Modifier.height(12.dp))
