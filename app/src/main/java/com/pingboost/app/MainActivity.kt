@@ -188,6 +188,19 @@ private suspend fun probeWireGuardEndpoint(
     }
 }
 
+
+private fun isCellularActive(context: Context): Boolean {
+    return try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return false
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    } catch (_: Exception) {
+        false
+    }
+}
+
 @Composable
 fun NetBoostApp(
     onToggleDnsVpn: (Boolean, GameItem, DnsOption) -> Unit,

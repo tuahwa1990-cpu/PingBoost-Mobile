@@ -1,5 +1,7 @@
 package com.pingboost.app.vpn
 
+import android.net.wifi.WifiManager
+
 import android.net.NetworkRequest
 import android.net.NetworkCapabilities
 import android.net.Network
@@ -146,6 +148,64 @@ PersistentKeepalive = 25"""
             )
             else -> listOf(trimmed)
         }
+    }
+
+
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    fun acquireLowLatencyWifiLock(context: Context) {
+        try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+            if (wifiLock == null) {
+                @Suppress("DEPRECATION")
+                val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm.createWifiLock(mode, "NetBoost:LowLatencyLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld != true) {
+                wifiLock?.acquire()
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun releaseLowLatencyWifiLock() {
+        try {
+            if (wifiLock?.isHeld == true) {
+                wifiLock?.release()
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun tuneConfigForStability(rawConfig: String, isCellular: Boolean): String {
+        val targetMtu = if (isCellular) "1320" else "1380"
+        val targetKeepalive = if (isCellular) "15" else "25"
+        val lines = normalizeConfigText(rawConfig).lines().toMutableList()
+        var hasMtu = false
+        var hasKeepalive = false
+        for (i in lines.indices) {
+            val trimmed = lines[i].trim()
+            if (trimmed.startsWith("MTU", ignoreCase = true) && trimmed.contains("=")) {
+                lines[i] = "MTU = $targetMtu"
+                hasMtu = true
+            } else if (trimmed.startsWith("PersistentKeepalive", ignoreCase = true) && trimmed.contains("=")) {
+                lines[i] = "PersistentKeepalive = $targetKeepalive"
+                hasKeepalive = true
+            }
+        }
+        if (!hasMtu) {
+            val idx = lines.indexOfFirst { it.trim().equals("[Interface]", ignoreCase = true) }
+            if (idx != -1) lines.add(idx + 1, "MTU = $targetMtu")
+        }
+        if (!hasKeepalive) {
+            val peerIdx = lines.indexOfFirst { it.trim().equals("[Peer]", ignoreCase = true) }
+            if (peerIdx != -1) lines.add(peerIdx + 1, "PersistentKeepalive = $targetKeepalive")
+        }
+        return lines.joinToString("\n")
     }
 
     private fun prepareConfig(
