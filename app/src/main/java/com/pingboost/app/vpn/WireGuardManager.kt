@@ -15,6 +15,11 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.StringReader
 
+enum class SplitTunnelMode {
+    INCLUDE_SELECTED,
+    EXCLUDE_SELECTED
+}
+
 class WireGuardManager(context: Context) {
     private val appContext = context.applicationContext
     private val backend = GoBackend(appContext)
@@ -34,6 +39,9 @@ class WireGuardManager(context: Context) {
 
         private val _lastAppliedConfig = MutableStateFlow("")
         val lastAppliedConfig: StateFlow<String> = _lastAppliedConfig
+
+        private val _activeSplitSummary = MutableStateFlow("Penuh (Tiada Split)")
+        val activeSplitSummary: StateFlow<String> = _activeSplitSummary
 
         const val DEFAULT_TEMPLATE = """[Interface]
 PrivateKey = MASUKKAN_PRIVATE_KEY_ANDA
@@ -124,7 +132,11 @@ PersistentKeepalive = 25"""
         }
     }
 
-    private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
+    private fun prepareConfig(
+        rawConfig: String,
+        targetPackages: Set<String>,
+        mode: SplitTunnelMode
+    ): String {
         val normalizedLines = normalizeConfigText(rawConfig)
             .lines()
             .filterNot {
@@ -132,14 +144,26 @@ PersistentKeepalive = 25"""
                     it.startsWith("ExcludedApplications", ignoreCase = true)
             }
 
-        val validPackages = includedPackages
+        val validPackages = targetPackages
             .flatMap { expandPackageCandidates(it) }
             .map { it.trim() }
             .filter { it.isNotEmpty() && isPackageInstalled(it) }
             .distinct()
 
         if (validPackages.isEmpty()) {
+            _activeSplitSummary.value = "Penuh (Tiada pakej sah aktif)"
             return normalizedLines.joinToString("\n")
+        }
+
+        val directiveLine = when (mode) {
+            SplitTunnelMode.INCLUDE_SELECTED -> {
+                _activeSplitSummary.value = "Include: ${validPackages.joinToString(", ")}"
+                "IncludedApplications = ${validPackages.joinToString(", ")}"
+            }
+            SplitTunnelMode.EXCLUDE_SELECTED -> {
+                _activeSplitSummary.value = "Exclude: ${validPackages.joinToString(", ")}"
+                "ExcludedApplications = ${validPackages.joinToString(", ")}"
+            }
         }
 
         val output = mutableListOf<String>()
@@ -147,21 +171,25 @@ PersistentKeepalive = 25"""
         for (line in normalizedLines) {
             output.add(line)
             if (!inserted && line.equals("[Interface]", ignoreCase = true)) {
-                output.add("IncludedApplications = ${validPackages.joinToString(", ")}")
+                output.add(directiveLine)
                 inserted = true
             }
         }
         return output.joinToString("\n")
     }
 
-    suspend fun connect(configText: String, includedPackages: Set<String> = emptySet()): Boolean = withContext(Dispatchers.IO) {
+    suspend fun connect(
+        configText: String,
+        includedPackages: Set<String> = emptySet(),
+        mode: SplitTunnelMode = SplitTunnelMode.INCLUDE_SELECTED
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             _wgError.value = null
             try {
                 backend.setState(tunnel, Tunnel.State.DOWN, null)
             } catch (_: Exception) {
             }
-            val finalConfig = prepareConfig(configText, includedPackages)
+            val finalConfig = prepareConfig(configText, includedPackages, mode)
             _lastAppliedConfig.value = finalConfig
             val config = Config.parse(BufferedReader(StringReader(finalConfig)))
             val state = backend.setState(tunnel, Tunnel.State.UP, config)
@@ -187,6 +215,7 @@ PersistentKeepalive = 25"""
         try {
             backend.setState(tunnel, Tunnel.State.DOWN, null)
             _isWgActive.value = false
+            _activeSplitSummary.value = "Nyahsambung"
         } catch (e: Exception) {
             _wgError.value = e.message ?: e.javaClass.simpleName
         }
