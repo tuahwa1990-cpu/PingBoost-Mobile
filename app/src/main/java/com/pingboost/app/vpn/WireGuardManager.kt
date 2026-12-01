@@ -243,6 +243,17 @@ PersistentKeepalive = 25"""
         watchdogJob = null
     }
 
+    fun setAutoReconnectEnabled(enabled: Boolean) {
+        if (!enabled) {
+            _desiredConnected.value = false
+            _reconnectStatus.value = null
+            stopWatchdog()
+        } else if (_isWgActive.value) {
+            _desiredConnected.value = true
+            startWatchdog()
+        }
+    }
+
     fun disconnectSync() {
         _desiredConnected.value = false
         _reconnectStatus.value = null

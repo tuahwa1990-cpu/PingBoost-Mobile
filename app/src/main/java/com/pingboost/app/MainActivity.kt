@@ -205,6 +205,7 @@ fun NetBoostApp(
     var selectedDns by remember { mutableStateOf(AppCatalog.dnsOptions.first()) }
     var wgConfig by remember { mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE) }
     var splitEnabled by remember { mutableStateOf(prefs.getBoolean("wg_split_enabled", false)) }
+    var autoReconnectEnabled by remember { mutableStateOf(prefs.getBoolean("wg_auto_reconnect", true)) }
     var splitPackages by remember {
         mutableStateOf(prefs.getStringSet("wg_split_pkgs", setOf("com.mobile.legends")) ?: setOf("com.mobile.legends"))
     }
@@ -249,6 +250,12 @@ fun NetBoostApp(
                 2 -> OptimizationScreen(s, selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, isOverlayActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) }, { onToggleOverlay(it, selectedRegion) })
                 3 -> WireGuardVpsScreen(
                     s = s, configText = wgConfig, isWgActive = isWgActive, errorMsg = wgError, reconnectStatus = reconnectStatus,
+                    autoReconnectEnabled = autoReconnectEnabled,
+                    onToggleAutoReconnect = { en ->
+                        autoReconnectEnabled = en
+                        prefs.edit().putBoolean("wg_auto_reconnect", en).apply()
+                        wgManager.setAutoReconnectEnabled(en)
+                    },
                     splitEnabled = splitEnabled, splitPackages = splitPackages, games = AppCatalog.defaultGames,
                     onConfigChange = { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() },
                     onToggleSplit = { en -> splitEnabled = en; prefs.edit().putBoolean("wg_split_enabled", en).apply() },
@@ -340,7 +347,9 @@ fun WireGuardVpsScreen(
     onConfigChange: (String) -> Unit, onToggleSplit: (Boolean) -> Unit,
     onTogglePkg: (String) -> Unit, onToggleWg: (Boolean) -> Unit,
     gameRouteResult: String = "", onTestGameRoute: () -> Unit = {},
-    reconnectStatus: String? = null
+    reconnectStatus: String? = null,
+    autoReconnectEnabled: Boolean = true,
+    onToggleAutoReconnect: (Boolean) -> Unit = {}
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -403,6 +412,25 @@ fun WireGuardVpsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Row(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Auto Reconnect", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Automatically reconnect WireGuard VPS if the tunnel drops unexpectedly", color = TextMuted, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = autoReconnectEnabled,
+                        onCheckedChange = onToggleAutoReconnect,
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentRed)
+                    )
                 }
             }
         }
