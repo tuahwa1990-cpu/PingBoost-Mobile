@@ -45,4 +45,16 @@
                 android:resource="@xml/file_paths" />
         </provider>
     </application>
+    <queries>
+        <package android:name="com.android.chrome" />
+        <package android:name="com.mobile.legends" />
+        <package android:name="com.mobilelegends.mi" />
+        <package android:name="com.mobile.legends.vng" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
 </manifest>
