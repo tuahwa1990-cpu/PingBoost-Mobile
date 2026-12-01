@@ -1,6 +1,7 @@
 package com.pingboost.app.vpn
 
 import android.content.Context
+import android.content.pm.PackageManager
 import com.wireguard.android.backend.BackendException
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
@@ -54,11 +55,9 @@ PersistentKeepalive = 25"""
                 .replace("\r\n", "\n")
                 .replace("\r", "\n")
 
-            // Pastikan [Interface] dan [Peer] sentiasa berada pada baris tersendiri
             text = text.replace(Regex("(?i)\\[\\s*interface\\s*\\]"), "\n[Interface]\n")
             text = text.replace(Regex("(?i)\\[\\s*peer\\s*\\]"), "\n[Peer]\n")
 
-            // Pastikan setiap kunci WireGuard yang dikenali bermula pada baris baharu
             for (key in KNOWN_KEYS) {
                 text = text.replace(
                     Regex("(?i)(?:^|[\\n\\s]+)" + Regex.escape(key) + "\\s*="),
@@ -66,7 +65,6 @@ PersistentKeepalive = 25"""
                 )
             }
 
-            // Cantumkan nilai yang terputus ke baris berikutnya jika baris itu bukan seksyen atau kunci baru
             val keyStartRegex = Regex("(?i)^(" + KNOWN_KEYS.joinToString("|") + ")\\s*=")
             val rawLines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
             val resultLines = mutableListOf<String>()
@@ -95,7 +93,7 @@ PersistentKeepalive = 25"""
     }
 
     private fun isPackageInstalled(pkg: String): Boolean = try {
-        appContext.packageManager.getPackageInfo(pkg, 0)
+        appContext.packageManager.getPackageInfo(pkg, PackageManager.GET_META_DATA)
         true
     } catch (_: Exception) {
         false
@@ -104,9 +102,12 @@ PersistentKeepalive = 25"""
     private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
         val normalizedLines = normalizeConfigText(rawConfig)
             .lines()
-            .filterNot { it.startsWith("IncludedApplications", ignoreCase = true) }
+            .filterNot {
+                it.startsWith("IncludedApplications", ignoreCase = true) ||
+                    it.startsWith("ExcludedApplications", ignoreCase = true)
+            }
 
-        val validPackages = includedPackages.filter { isPackageInstalled(it) }
+        val validPackages = includedPackages.map { it.trim() }.filter { it.isNotEmpty() && isPackageInstalled(it) }
         if (validPackages.isEmpty()) return normalizedLines.joinToString("\n")
 
         val output = mutableListOf<String>()
@@ -124,6 +125,10 @@ PersistentKeepalive = 25"""
     suspend fun connect(configText: String, includedPackages: Set<String> = emptySet()): Boolean = withContext(Dispatchers.IO) {
         try {
             _wgError.value = null
+            try {
+                backend.setState(tunnel, Tunnel.State.DOWN, null)
+            } catch (_: Exception) {
+            }
             val finalConfig = prepareConfig(configText, includedPackages)
             val config = Config.parse(BufferedReader(StringReader(finalConfig)))
             val state = backend.setState(tunnel, Tunnel.State.UP, config)
