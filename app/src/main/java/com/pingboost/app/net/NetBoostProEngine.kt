@@ -5,6 +5,10 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.PowerManager
+import android.os.Process
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,7 +49,8 @@ data class BurstProbeResult(
         val avgStr = String.format(Locale.US, "%.1f", avgMs)
         val p99Str = String.format(Locale.US, "%.1f", p99Ms)
         val jitStr = String.format(Locale.US, "%.1f", jitterMs)
-        return "[$grade | $mode] $host:$port\n" +
+        val displayHost = if (host.contains(":")) "[$host]" else host
+        return "[$grade | $mode] $displayHost:$port\n" +
             "Avg ${avgStr}ms · P99 ${p99Str}ms · Jitter ${jitStr}ms · Loss ${lossPct}%\n" +
             "Auto-MTU Optimum: $optimalMtu"
     }
@@ -57,16 +62,24 @@ data class WarpEndpointResult(
     val avgMs: Double,
     val maxMs: Double,
     val lossPct: Int,
-    val directMs: Double? = null
+    val directMs: Double? = null,
+    val isIpv6: Boolean = false
 ) {
     fun toSummary(): String {
         val avgStr = String.format(Locale.US, "%.1f", avgMs)
         val maxStr = String.format(Locale.US, "%.1f", maxMs)
+        val protoTag = if (isIpv6) "IPv6-Native (Pintas 464XLAT)" else "IPv4"
+        val displayHost = if (isIpv6) "[$ip]" else ip
         val directInfo = if (directMs != null) {
             val dStr = String.format(Locale.US, "%.1f", directMs)
-            "\nDirect 5G/4G: ${dStr}ms"
+            val verdict = if (avgMs + 3.0 < directMs) {
+                "Saranan: GUNA VPS (lebih pantas daripada Direct)"
+            } else {
+                "Saranan: Uji Direct (VPS OFF) jika ping game >30ms"
+            }
+            "\nDirect 5G/4G: ${dStr}ms\n$verdict"
         } else ""
-        return "Terpantas: $ip:$port\nAvg ${avgStr}ms · Max ${maxStr}ms · Loss ${lossPct}%$directInfo"
+        return "[$protoTag] $displayHost:$port\nAvg ${avgStr}ms · Max ${maxStr}ms · Loss ${lossPct}%$directInfo"
     }
 }
 
@@ -75,6 +88,8 @@ object NetBoostProEngine {
 
     private var rrcJob: Job? = null
     private val rrcRunning = AtomicBoolean(false)
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private var dualJob: Job? = null
     private val dualRunning = AtomicBoolean(false)
@@ -98,21 +113,37 @@ object NetBoostProEngine {
             val trimmed = line.trim()
             if (trimmed.startsWith("Endpoint", ignoreCase = true) && trimmed.contains("=")) {
                 val rhs = trimmed.substringAfter("=").trim()
-                val host = rhs.substringBefore(":").trim()
-                val port = rhs.substringAfter(":", "2408").trim().toIntOrNull() ?: 2408
-                if (host.isNotEmpty()) return host to port
+                if (rhs.startsWith("[")) {
+                    val closeIdx = rhs.indexOf(']')
+                    if (closeIdx > 1) {
+                        val host = rhs.substring(1, closeIdx).trim()
+                        val portPart = rhs.substring(closeIdx + 1).removePrefix(":").trim()
+                        val port = portPart.toIntOrNull() ?: 2408
+                        if (host.isNotEmpty()) return host to port
+                    }
+                } else {
+                    val host = rhs.substringBefore(":").trim()
+                    val port = rhs.substringAfter(":", "2408").trim().toIntOrNull() ?: 2408
+                    if (host.isNotEmpty()) return host to port
+                }
             }
         }
-        return "188.114.99.7" to 2408
+        return "188.114.97.1" to 2408
     }
 
     fun replaceEndpoint(configText: String, newHost: String, newPort: Int = 2408): String {
+        val formattedHost = if (newHost.contains(":") && !newHost.startsWith("[")) {
+            "[" + newHost + "]"
+        } else {
+            newHost
+        }
+        val endpointLine = "Endpoint = " + formattedHost + ":" + newPort
         var replaced = false
         val out = configText.lines().map { ln ->
             val t = ln.trim()
             if (t.startsWith("Endpoint", ignoreCase = true) && t.contains("=")) {
                 replaced = true
-                "Endpoint = " + newHost + ":" + newPort
+                endpointLine
             } else {
                 ln
             }
@@ -120,7 +151,7 @@ object NetBoostProEngine {
         return if (replaced) {
             out.joinToString("\n")
         } else {
-            configText.trimEnd() + "\nEndpoint = " + newHost + ":" + newPort + "\n"
+            configText.trimEnd() + "\n" + endpointLine + "\n"
         }
     }
 
@@ -140,11 +171,47 @@ object NetBoostProEngine {
         }
     }
 
+    private fun acquireLowLatencyLocks(context: Context?) {
+        val appCtx = context?.applicationContext ?: return
+        try {
+            val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (wakeLock == null) {
+                wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NetBoost::LowLatencyLock")
+                wakeLock?.setReferenceCounted(false)
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(2 * 60 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
+        try {
+            val wm = appCtx.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            if (wifiLock == null) {
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm?.createWifiLock(mode, "NetBoost::WifiLowLatency")
+                wifiLock?.setReferenceCounted(false)
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseLowLatencyLocks() {
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
+        try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
+    }
+
     suspend fun runBurstTrainAndMtuProbe(
         context: Context,
         configText: String
     ): BurstProbeResult = withContext(Dispatchers.IO) {
         val (host, port) = parseEndpoint(configText)
+        val isV6 = host.contains(":")
         val samples = mutableListOf<Double>()
         val totalProbes = 12
         var mode = "UDP-Relay"
@@ -152,6 +219,10 @@ object NetBoostProEngine {
         try {
             val addr = InetAddress.getByName(host)
             DatagramSocket().use { sock ->
+                try {
+                    sock.sendBufferSize = 32768
+                    sock.receiveBufferSize = 32768
+                } catch (_: Exception) {}
                 sock.soTimeout = 250
                 val recvBuf = ByteArray(64)
                 var timeouts = 0
@@ -177,9 +248,10 @@ object NetBoostProEngine {
         } catch (_: Exception) {}
 
         if (samples.isEmpty()) {
-            mode = "ICMP-Burst"
+            mode = if (isV6) "ICMPv6-Burst" else "ICMP-Burst"
             try {
-                val proc = ProcessBuilder("/system/bin/ping", "-c", "$totalProbes", "-i", "0.2", "-W", "1", host)
+                val pingBin = if (isV6) "/system/bin/ping6" else "/system/bin/ping"
+                val proc = ProcessBuilder(pingBin, "-c", "$totalProbes", "-i", "0.2", "-W", "1", host)
                     .redirectErrorStream(true)
                     .start()
                 val out = proc.inputStream.bufferedReader().use { it.readText() }
@@ -278,6 +350,9 @@ object NetBoostProEngine {
     }
 
     private fun probeOptimalPathMtu(context: Context, host: String): Int {
+        if (host.contains(":")) {
+            return 1280
+        }
         val candidates = listOf(1380, 1320, 1280)
         for (wgMtu in candidates) {
             val icmpPayload = (wgMtu + 60) - 28
@@ -297,28 +372,45 @@ object NetBoostProEngine {
         return if (isCell) 1280 else 1320
     }
 
-    fun startRrcWarmer(configText: String) {
+    // =========================================================================
+    // ENJIN 2: ADAPTIVE 450ms cDRX PACING + OS LOW-LATENCY LOCKS + 32KB SOCKET
+    // =========================================================================
+    fun startRrcWarmer(configText: String, context: Context? = null) {
         stopRrcWarmer()
         rrcRunning.set(true)
+        acquireLowLatencyLocks(context)
         rrcJob = engineScope.launch {
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            } catch (_: Exception) {}
             var sock: DatagramSocket? = null
             try {
                 val dnsAddr = InetAddress.getByName("1.1.1.1")
-                sock = DatagramSocket().apply { soTimeout = 500 }
+                sock = DatagramSocket().apply {
+                    try {
+                        sendBufferSize = 32768
+                        receiveBufferSize = 32768
+                    } catch (_: Exception) {}
+                    soTimeout = 180
+                }
                 val recvBuf = ByteArray(128)
                 val sendPkt = DatagramPacket(safeDnsKeepWarm, safeDnsKeepWarm.size, dnsAddr, 53)
                 while (isActive && rrcRunning.get()) {
+                    val tStart = System.currentTimeMillis()
                     try {
                         sock.send(sendPkt)
                         try {
                             sock.receive(DatagramPacket(recvBuf, recvBuf.size))
                         } catch (_: SocketTimeoutException) {}
                     } catch (_: Exception) {}
-                    delay(650L)
+                    val elapsed = System.currentTimeMillis() - tStart
+                    val waitMs = (450L - elapsed).coerceAtLeast(150L)
+                    delay(waitMs)
                 }
             } catch (_: Exception) {
             } finally {
                 try { sock?.close() } catch (_: Exception) {}
+                releaseLowLatencyLocks()
             }
         }
     }
@@ -327,6 +419,7 @@ object NetBoostProEngine {
         rrcRunning.set(false)
         rrcJob?.cancel()
         rrcJob = null
+        releaseLowLatencyLocks()
     }
 
     fun startDualPath(context: Context, configText: String, onStatus: (String) -> Unit = {}) {
@@ -435,6 +528,10 @@ object NetBoostProEngine {
         try { wifiSocket?.close() } catch (_: Exception) {}
         try {
             val s = DatagramSocket()
+            try {
+                s.sendBufferSize = 32768
+                s.receiveBufferSize = 32768
+            } catch (_: Exception) {}
             network.bindSocket(s)
             wifiSocket = s
         } catch (_: Exception) {}
@@ -444,6 +541,10 @@ object NetBoostProEngine {
         try { cellSocket?.close() } catch (_: Exception) {}
         try {
             val s = DatagramSocket()
+            try {
+                s.sendBufferSize = 32768
+                s.receiveBufferSize = 32768
+            } catch (_: Exception) {}
             network.bindSocket(s)
             cellSocket = s
         } catch (_: Exception) {}
@@ -484,14 +585,22 @@ object NetBoostProEngine {
         cellSocket = null
     }
 
+    // =========================================================================
+    // ENJIN 4: DUAL-STACK IPv6 (PINTAS 464XLAT) + IPv4 AUTO-SCAN + ARBITRATOR
+    // =========================================================================
     suspend fun scanFastestWarpEndpoint(): WarpEndpointResult? = coroutineScope {
         val candidates = listOf(
+            // Native IPv6 WARP (memintas terjemahan 464XLAT/CGNAT pada 4G+/5G Malaysia)
+            "2606:4700:d0::a29f:c001", "2606:4700:d0::a29f:c002",
+            "2606:4700:d0::a29f:c101", "2606:4700:d0::a29f:c301",
+            "2606:4700:d1::a29f:c001", "2606:4700:d1::a29f:c002",
+            "2606:4700:d1::a29f:c101", "2606:4700:d1::a29f:c301",
+            // IPv4 WARP terpantas Malaysia/Singapura
+            "188.114.97.1", "188.114.97.2", "188.114.97.7",
             "188.114.99.7", "188.114.99.1", "188.114.99.2",
-            "188.114.98.7", "188.114.98.1", "188.114.98.2",
-            "188.114.97.2", "188.114.97.1", "188.114.97.7",
-            "188.114.96.3", "188.114.96.1", "188.114.96.7",
-            "162.159.192.1", "162.159.192.2", "162.159.193.1",
-            "162.159.193.2", "162.159.195.1", "162.159.195.2"
+            "188.114.98.7", "188.114.98.1", "188.114.96.3",
+            "188.114.96.1", "162.159.192.1", "162.159.193.1",
+            "162.159.195.1", "162.159.195.2"
         )
 
         val directJob = async(Dispatchers.IO) {
@@ -511,8 +620,10 @@ object NetBoostProEngine {
     }
 
     private fun pingStats(ip: String): WarpEndpointResult? {
+        val isV6 = ip.contains(":")
+        val pingBin = if (isV6) "/system/bin/ping6" else "/system/bin/ping"
         return try {
-            val proc = ProcessBuilder("/system/bin/ping", "-c", "3", "-i", "0.2", "-W", "1", ip)
+            val proc = ProcessBuilder(pingBin, "-c", "3", "-i", "0.2", "-W", "1", ip)
                 .redirectErrorStream(true)
                 .start()
             val out = proc.inputStream.bufferedReader().use { it.readText() }
@@ -530,7 +641,8 @@ object NetBoostProEngine {
                     port = 2408,
                     avgMs = times.average(),
                     maxMs = times.maxOrNull() ?: times.average(),
-                    lossPct = loss
+                    lossPct = loss,
+                    isIpv6 = isV6
                 )
             }
         } catch (_: Exception) {

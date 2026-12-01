@@ -180,6 +180,7 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.35" -> "• Dual-Stack IPv6 Native WARP Auto-Scan (pintas terjemahan 464XLAT/CGNAT telco)\n• OS Low-Latency Lock (PARTIAL_WAKE_LOCK + WIFI_MODE_FULL_LOW_LATENCY + 450ms cDRX)\n• Penimbal soket 32KB anti-bufferbloat + Arbitrator Direct vs VPS"
         "1.3.34" -> "• Tambah Auto-Scan 18 Endpoint WARP Terpantas + bandingan Direct 5G/4G\n• Naik taraf RRC Warmer kepada Adaptive 5G cDRX Pacing (650ms)"
         "1.3.33" -> "• Baiki isu internet terputus apabila Dual-Path & RRC Warmer diaktifkan\n• Guna pemantauan pasif selamat (NOT_VPN) & buang tanda DSCP yang disekat Data SIM"
         "1.3.32" -> "• Enjin NetBoost Pro: Burst-Train P99 + Auto-MTU Probing\n• Cellular RRC-State Warmer + Penandaan DSCP EF (WMM AC_VO)\n• Mod Dual-Path Wi-Fi + 5G Serentak (serasi pelayan relay Go VPS)"

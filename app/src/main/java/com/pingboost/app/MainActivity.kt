@@ -564,7 +564,7 @@ fun WireGuardVpsScreen(
                                     com.pingboost.app.net.NetBoostProEngine.stopRrcWarmer()
                                     rrcActive = false
                                 } else {
-                                    com.pingboost.app.net.NetBoostProEngine.startRrcWarmer(configText)
+                                    com.pingboost.app.net.NetBoostProEngine.startRrcWarmer(configText, proCtx)
                                     rrcActive = true
                                 }
                             },
