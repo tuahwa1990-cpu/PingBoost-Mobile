@@ -1,0 +1,259 @@
+package com.pingboost.app
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pingboost.app.model.*
+import com.pingboost.app.network.PingAnalyzer
+import com.pingboost.app.vpn.GameVpnService
+import kotlinx.coroutines.delay
+
+private val BgDark = Color(0xFF0D0A0B)
+private val CardDark = Color(0xFF1A1215)
+private val CardBorder = Color(0xFF331C22)
+private val AccentRed = Color(0xFFE51937)
+private val AccentGreen = Color(0xFF00E676)
+private val TextPrimary = Color(0xFFF5F5F5)
+private val TextMuted = Color(0xFFA08C91)
+
+class MainActivity : ComponentActivity() {
+    private var pendingStartAction: (() -> Unit)? = null
+    private val vpnLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == RESULT_OK) pendingStartAction?.invoke()
+        pendingStartAction = null
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            PingBoostApp(onToggleVpn = { enable, game, dns ->
+                if (enable) startVpn(game, dns) else stopVpn()
+            })
+        }
+    }
+
+    private fun startVpn(game: GameItem, dns: DnsOption) {
+        val action = {
+            startService(Intent(this, GameVpnService::class.java).apply {
+                this.action = GameVpnService.ACTION_START
+                putExtra(GameVpnService.EXTRA_PACKAGE, game.packageName)
+                putExtra(GameVpnService.EXTRA_DNS_PRIMARY, dns.primary)
+                putExtra(GameVpnService.EXTRA_DNS_SECONDARY, dns.secondary)
+            })
+        }
+        val prep = VpnService.prepare(this)
+        if (prep != null) { pendingStartAction = action; vpnLauncher.launch(prep) } else action()
+    }
+
+    private fun stopVpn() {
+        startService(Intent(this, GameVpnService::class.java).apply { action = GameVpnService.ACTION_STOP })
+    }
+}
+
+@Composable
+fun PingBoostApp(onToggleVpn: (Boolean, GameItem, DnsOption) -> Unit) {
+    var tab by remember { mutableIntStateOf(0) }
+    var selectedGame by remember { mutableStateOf(AppCatalog.defaultGames.first()) }
+    var selectedRegion by remember { mutableStateOf(AppCatalog.serverRegions.first()) }
+    var selectedDns by remember { mutableStateOf(AppCatalog.dnsOptions.first()) }
+    val isVpnActive by GameVpnService.isRunning.collectAsState()
+    val analyzer = remember { PingAnalyzer() }
+    var ping by remember { mutableLongStateOf(0L) }
+    var jitter by remember { mutableLongStateOf(0L) }
+    var history by remember { mutableStateOf(listOf<Long>()) }
+
+    LaunchedEffect(selectedRegion, isVpnActive) {
+        analyzer.reset()
+        while (true) {
+            val s = analyzer.measureServer(selectedRegion.host, selectedRegion.port)
+            if (s.isReachable) { ping = s.pingMs; jitter = s.jitterMs; history = (history + s.pingMs).takeLast(20) }
+            delay(2000L)
+        }
+    }
+
+    Scaffold(
+        containerColor = BgDark,
+        bottomBar = {
+            NavigationBar(containerColor = CardDark) {
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") }, colors = navColors())
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text("Regions") }, colors = navColors())
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text("Monitor") }, colors = navColors())
+            }
+        }
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad).background(Brush.verticalGradient(listOf(Color(0xFF240B12), BgDark)))) {
+            when (tab) {
+                0 -> HomeScreen(AppCatalog.defaultGames, selectedGame, isVpnActive, ping, { g -> selectedGame = g; onToggleVpn(true, g, selectedDns); tab = 2 }, { onToggleVpn(false, selectedGame, selectedDns) })
+                1 -> RegionsScreen(AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
+                2 -> OptimizationScreen(selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isVpnActive, ping, jitter, history, { d -> selectedDns = d; if (isVpnActive) onToggleVpn(true, selectedGame, d) }, { onToggleVpn(it, selectedGame, selectedDns) })
+            }
+        }
+    }
+}
+
+@Composable private fun navColors() = NavigationBarItemDefaults.colors(selectedIconColor = AccentRed, selectedTextColor = AccentRed, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted, indicatorColor = Color(0xFF2E141B))
+
+@Composable
+fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boolean, ping: Long, onOptimize: (GameItem) -> Unit, onStop: () -> Unit) {
+    val ram = remember(LocalContext.current) { getMemoryUsage(LocalContext.current) }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row { Text("PING", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("BOOST", color = AccentRed, fontWeight = FontWeight.Black, fontSize = 22.sp) }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(if (isVpnActive) Color(0xFF103320) else Color(0xFF2B181D)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(if (isVpnActive) "OPTIMIZED • ${ping}ms" else "STANDBY", color = if (isVpnActive) AccentGreen else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (isVpnActive) {
+            item {
+                Card(colors = CardDefaults.cardColors(Color(0xFF261016)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentRed, RoundedCornerShape(16.dp))) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) { Text("Active Route", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text(selectedGame.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                        Button(onClick = onStop, colors = ButtonDefaults.buttonColors(AccentRed)) { Text("Stop", color = Color.White) }
+                    }
+                }
+            }
+        }
+        item { Text("My Games", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        items(games) { g ->
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(14.dp))) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2E141B)), contentAlignment = Alignment.Center) { Icon(Icons.Default.SportsEsports, null, tint = AccentRed) }
+                        Spacer(Modifier.width(12.dp))
+                        Column { Text(g.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text("${g.recommendedRegion} • ${g.genre}", color = TextMuted, fontSize = 12.sp) }
+                    }
+                    Button(onClick = { onOptimize(g) }, colors = ButtonDefaults.buttonColors(AccentRed), shape = RoundedCornerShape(50)) { Text("Optimize", color = Color.White, fontSize = 12.sp) }
+                }
+            }
+        }
+        item {
+            Text("Device Monitor", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatCard("RAM Memory", ram, Icons.Default.Memory, Modifier.weight(1f))
+                StatCard("Live Ping", if (ping > 0) "${ping} ms" else "Measuring...", Icons.Default.Wifi, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun StatCard(title: String, value: String, icon: ImageVector, modifier: Modifier) {
+    Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(14.dp), modifier = modifier.border(1.dp, CardBorder, RoundedCornerShape(14.dp))) {
+        Column(Modifier.padding(14.dp)) {
+            Icon(icon, null, tint = AccentGreen, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.height(8.dp)); Text(title, color = TextMuted, fontSize = 12.sp); Text(value, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
+fun RegionsScreen(regions: List<ServerRegion>, selected: ServerRegion, onSelect: (ServerRegion) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Game Regions", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        items(regions) { r ->
+            val isSel = r.id == selected.id
+            Card(colors = CardDefaults.cardColors(if (isSel) Color(0xFF2B1218) else CardDark), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().border(if (isSel) 1.5.dp else 1.dp, if (isSel) AccentRed else CardBorder, RoundedCornerShape(14.dp)).clickable { onSelect(r) }) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { Text(r.name, color = TextPrimary, fontWeight = FontWeight.Bold); Text("${r.continent} • ${r.host}", color = TextMuted, fontSize = 12.sp) }
+                    RadioButton(selected = isSel, onClick = { onSelect(r) }, colors = RadioButtonDefaults.colors(selectedColor = AccentRed))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OptimizationScreen(game: GameItem, region: ServerRegion, dns: DnsOption, dnsList: List<DnsOption>, active: Boolean, ping: Long, jitter: Long, history: List<Long>, onDns: (DnsOption) -> Unit, onToggle: (Boolean) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { Text("Optimization & Performance", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column { Text(game.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text("Server: ${region.name}", color = TextMuted, fontSize = 12.sp) }
+                        Switch(checked = active, onCheckedChange = onToggle, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentRed))
+                    }
+                    HorizontalDivider(color = CardBorder)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("DNS: ${dns.name} (${dns.primary})", color = TextPrimary, fontSize = 12.sp)
+                        Text("MTU: 1400", color = TextMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Live Latency", color = TextPrimary, fontWeight = FontWeight.Bold)
+                        Text(if (ping > 0) "${ping} ms" else "-- ms", color = AccentGreen, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Canvas(Modifier.fillMaxWidth().height(100.dp).background(Color(0xFF120B0D), RoundedCornerShape(10.dp))) {
+                        if (history.size < 2) return@Canvas
+                        val maxV = (history.maxOrNull() ?: 100L).coerceAtLeast(50L).toFloat()
+                        val step = size.width / (history.size - 1)
+                        val p = Path()
+                        history.forEachIndexed { i, v ->
+                            val x = i * step
+                            val y = size.height - ((v / maxV).coerceIn(0f, 1f) * (size.height - 20f)) - 10f
+                            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                        }
+                        drawPath(p, color = AccentGreen, style = Stroke(width = 4f, cap = StrokeCap.Round))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Ping: ${ping} MS", color = TextPrimary, fontSize = 13.sp)
+                        Text("Jitter: ${jitter} MS", color = TextMuted, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        item { Text("Custom DNS Settings", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        items(dnsList) { opt ->
+            val sel = opt.primary == dns.primary
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (sel) Color(0xFF2B1218) else CardDark).border(1.dp, if (sel) AccentRed else CardBorder, RoundedCornerShape(12.dp)).clickable { onDns(opt) }.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column { Text(opt.name, color = TextPrimary, fontWeight = FontWeight.SemiBold); Text("${opt.primary} / ${opt.secondary}", color = TextMuted, fontSize = 12.sp) }
+                if (sel) Icon(Icons.Default.CheckCircle, null, tint = AccentRed)
+            }
+        }
+    }
+}
+
+private fun getMemoryUsage(context: Context): String = try {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    val used = (mi.totalMem - mi.availMem) / 1073741824.0
+    val total = mi.totalMem / 1073741824.0
+    String.format("%.1f / %.1f GB", used, total)
+} catch (_: Exception) { "N/A" }

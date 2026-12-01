@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.PingBoost" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#FF0D0A0B</item>
+        <item name="android:navigationBarColor">#FF0D0A0B</item>
+    </style>
+</resources>
