@@ -49,18 +49,16 @@ data class BurstProbeResult(
 }
 
 object NetBoostProEngine {
-    // DSCP EF (46 << 2 = 184 = 0xB8) -> dipetakan ke WMM AC_VO pada penghala Wi-Fi 6/Unifi
-    const val DSCP_EF_CLASS = 0xB8
-
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // 1. State RRC-State Warmer + DSCP EF
+    // 1. State RRC-State Warmer (Mod Selamat Tanpa Sekatan DSCP/WG)
     private var rrcJob: Job? = null
     private val rrcRunning = AtomicBoolean(false)
 
-    // 2. State Dual-Path Wi-Fi + 5G/4G
+    // 2. State Dual-Path Selamat (registerNetworkCallback + NOT_VPN)
     private var dualJob: Job? = null
     private val dualRunning = AtomicBoolean(false)
+    private val relayVerified = AtomicBoolean(false)
     private val dualSeq = AtomicInteger(1)
     @Volatile private var wifiNetwork: Network? = null
     @Volatile private var cellNetwork: Network? = null
@@ -68,6 +66,13 @@ object NetBoostProEngine {
     private var cellCb: ConnectivityManager.NetworkCallback? = null
     private var wifiSocket: DatagramSocket? = null
     private var cellSocket: DatagramSocket? = null
+
+    // Pertanyaan DNS standard 33 bait (one.one.one.one) untuk memastikan modem 4G/5G kekal aktif
+    private val safeDnsKeepWarm = byteArrayOf(
+        0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x03, 0x6f, 0x6e, 0x65, 0x03, 0x6f, 0x6e, 0x65, 0x03, 0x6f, 0x6e, 0x65,
+        0x03, 0x6f, 0x6e, 0x65, 0x00, 0x00, 0x01, 0x00, 0x01
+    )
 
     fun parseEndpoint(configText: String): Pair<String, Int> {
         val regex = Regex("""(?im)^\s*Endpoint\s*=\s*([^\s:]+):(\d+)""")
@@ -87,11 +92,12 @@ object NetBoostProEngine {
         if (!dualRunning.get()) return "Dual-Path: Tidak aktif"
         val hasW = wifiNetwork != null
         val hasC = cellNetwork != null
+        val relayTag = if (relayVerified.get()) "Relay VPS Aktif" else "Mod Pantau Selamat"
         return when {
-            hasW && hasC -> "Dual-Path AKTIF: Wi-Fi + Data SIM serentak (DSCP EF)"
-            hasW -> "Dual-Path: Wi-Fi aktif (hidupkan Data SIM untuk mod kembar)"
-            hasC -> "Dual-Path: Data SIM aktif (sambung Wi-Fi untuk mod kembar)"
-            else -> "Dual-Path: Menunggu antara muka Wi-Fi & Data SIM..."
+            hasW && hasC -> "Dual-Path ($relayTag): Wi-Fi + Data SIM sedia"
+            hasW -> "Dual-Path ($relayTag): Wi-Fi sahaja aktif"
+            hasC -> "Dual-Path ($relayTag): Data SIM sahaja aktif"
+            else -> "Dual-Path ($relayTag): Mengesan rangkaian..."
         }
     }
 
@@ -104,17 +110,16 @@ object NetBoostProEngine {
     ): BurstProbeResult = withContext(Dispatchers.IO) {
         val (host, port) = parseEndpoint(configText)
         val samples = mutableListOf<Double>()
-        val totalProbes = 15
+        val totalProbes = 12
         var mode = "UDP-Relay"
 
-        // Cuba UDP Burst-Train (NBPR) terus ke endpoint (berfungsi penuh dengan netboost-relay.go)
+        // Semak sama ada endpoint menyokong netboost-relay.go (NBPR)
         try {
             val addr = InetAddress.getByName(host)
             DatagramSocket().use { sock ->
-                try { sock.trafficClass = DSCP_EF_CLASS } catch (_: Exception) {}
-                sock.soTimeout = 280
+                sock.soTimeout = 250
                 val recvBuf = ByteArray(64)
-                var consecutiveTimeouts = 0
+                var timeouts = 0
                 for (i in 0 until totalProbes) {
                     val payload = ByteBuffer.allocate(8)
                         .put("NBPR".toByteArray())
@@ -125,20 +130,18 @@ object NetBoostProEngine {
                     try {
                         val rp = DatagramPacket(recvBuf, recvBuf.size)
                         sock.receive(rp)
-                        val rttMs = (System.nanoTime() - t0) / 1_000_000.0
-                        samples.add(rttMs)
-                        consecutiveTimeouts = 0
+                        samples.add((System.nanoTime() - t0) / 1_000_000.0)
+                        timeouts = 0
                     } catch (_: SocketTimeoutException) {
-                        consecutiveTimeouts++
-                        // Jika endpoint ialah WireGuard stealth (tiada balasan UDP), tukar ke ICMP/TCP burst
-                        if (i == 2 && samples.isEmpty() && consecutiveTimeouts >= 3) break
+                        timeouts++
+                        if (i == 1 && samples.isEmpty() && timeouts >= 2) break
                     }
                     delay(20L)
                 }
             }
         } catch (_: Exception) {}
 
-        // Fallback 1: ICMP Burst-Train (15 paket selang 200ms) ke IP endpoint
+        // Fallback 1: ICMP Burst ke endpoint (selamat, tidak mengganggu VPN)
         if (samples.isEmpty()) {
             mode = "ICMP-Burst"
             try {
@@ -154,23 +157,37 @@ object NetBoostProEngine {
             } catch (_: Exception) {}
         }
 
-        // Fallback 2: TCP Handshake Burst (jika ICMP turut disekat)
+        // Fallback 2: DNS UDP Burst ke 1.1.1.1:53 (jika ICMP disekat telco)
+        if (samples.isEmpty()) {
+            mode = "DNS-Burst"
+            try {
+                val dnsAddr = InetAddress.getByName("1.1.1.1")
+                DatagramSocket().use { sock ->
+                    sock.soTimeout = 400
+                    val recvBuf = ByteArray(256)
+                    for (i in 0 until 8) {
+                        val t0 = System.nanoTime()
+                        sock.send(DatagramPacket(safeDnsKeepWarm, safeDnsKeepWarm.size, dnsAddr, 53))
+                        try {
+                            sock.receive(DatagramPacket(recvBuf, recvBuf.size))
+                            samples.add((System.nanoTime() - t0) / 1_000_000.0)
+                        } catch (_: SocketTimeoutException) {}
+                        delay(30L)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // Fallback 3: TCP Handshake Burst
         if (samples.isEmpty()) {
             mode = "TCP-Burst"
-            val tcpPorts = listOf(443, 80, 22)
-            for (p in tcpPorts) {
-                if (samples.isNotEmpty()) break
-                for (i in 0 until 8) {
-                    val t0 = System.nanoTime()
-                    try {
-                        Socket().use { s ->
-                            try { s.trafficClass = DSCP_EF_CLASS } catch (_: Exception) {}
-                            s.connect(InetSocketAddress(host, p), 500)
-                        }
-                        samples.add((System.nanoTime() - t0) / 1_000_000.0)
-                    } catch (_: Exception) {}
-                    delay(25L)
-                }
+            for (i in 0 until 6) {
+                val t0 = System.nanoTime()
+                try {
+                    Socket().use { s -> s.connect(InetSocketAddress("1.1.1.1", 443), 500) }
+                    samples.add((System.nanoTime() - t0) / 1_000_000.0)
+                } catch (_: Exception) {}
+                delay(30L)
             }
         }
 
@@ -179,7 +196,7 @@ object NetBoostProEngine {
             return@withContext BurstProbeResult(
                 host = host,
                 port = port,
-                mode = "Timeout",
+                mode = "Tiada Internet",
                 avgMs = 0.0,
                 p50Ms = 0.0,
                 p99Ms = 0.0,
@@ -200,7 +217,11 @@ object NetBoostProEngine {
             jitSum += abs(samples[i] - samples[i - 1])
         }
         val jitter = if (samples.size > 1) jitSum / (samples.size - 1) else 0.0
-        val expected = if (mode == "TCP-Burst") 8 else totalProbes
+        val expected = when (mode) {
+            "DNS-Burst" -> 8
+            "TCP-Burst" -> 6
+            else -> totalProbes
+        }
         val lossPct = (((expected - samples.size).coerceAtLeast(0)) * 100) / expected
 
         val grade = when {
@@ -225,8 +246,6 @@ object NetBoostProEngine {
     }
 
     private fun probeOptimalPathMtu(context: Context, host: String): Int {
-        // Ujian DF (Don't Fragment) pantas untuk saiz MTU WireGuard: 1380 -> 1320 -> 1280
-        // Overhead IPv4(20) + ICMP(8) = 28 bait; ruang selamat WireGuard ~60 bait
         val candidates = listOf(1380, 1320, 1280)
         for (wgMtu in candidates) {
             val icmpPayload = (wgMtu + 60) - 28
@@ -234,13 +253,11 @@ object NetBoostProEngine {
                 val proc = ProcessBuilder(
                     "/system/bin/ping", "-M", "do", "-c", "1", "-W", "1", "-s", "$icmpPayload", host
                 ).redirectErrorStream(true).start()
-                val exit = proc.waitFor()
-                if (exit == 0) return wgMtu
+                if (proc.waitFor() == 0) return wgMtu
             } catch (_: Exception) {
                 break
             }
         }
-        // Heuristik selamat jika ICMP DF disekat: 1280 untuk Cellular (464XLAT), 1320 untuk Wi-Fi PPPoE
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
         val isCell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true &&
@@ -249,26 +266,28 @@ object NetBoostProEngine {
     }
 
     // =========================================================================
-    // ENJIN 2: CELLULAR RRC-STATE WARMER + PENANDAAN DSCP EF (0xB8 / WMM)
+    // ENJIN 2: CELLULAR RRC-STATE WARMER SELAMAT (TANPA DSCP EF / TANPA GANGGU WG)
     // =========================================================================
     fun startRrcWarmer(configText: String) {
         stopRrcWarmer()
-        val (host, port) = parseEndpoint(configText)
         rrcRunning.set(true)
         rrcJob = engineScope.launch {
             var sock: DatagramSocket? = null
             try {
-                val addr = InetAddress.getByName(host)
+                val dnsAddr = InetAddress.getByName("1.1.1.1")
                 sock = DatagramSocket().apply {
-                    try { trafficClass = DSCP_EF_CLASS } catch (_: Exception) {}
+                    soTimeout = 800
                 }
-                val pulse = byteArrayOf(0x4E, 0x42) // 2-bait mikro pulse ("NB")
-                val pkt = DatagramPacket(pulse, pulse.size, addr, port)
+                val recvBuf = ByteArray(128)
+                val sendPkt = DatagramPacket(safeDnsKeepWarm, safeDnsKeepWarm.size, dnsAddr, 53)
                 while (isActive && rrcRunning.get()) {
                     try {
-                        sock.send(pkt)
+                        sock.send(sendPkt)
+                        try {
+                            sock.receive(DatagramPacket(recvBuf, recvBuf.size))
+                        } catch (_: SocketTimeoutException) {}
                     } catch (_: Exception) {}
-                    delay(900L) // Kekalkan RRC_CONNECTED (4G/5G) & elak Wi-Fi DTIM sleep
+                    delay(2500L)
                 }
             } catch (_: Exception) {
             } finally {
@@ -284,7 +303,7 @@ object NetBoostProEngine {
     }
 
     // =========================================================================
-    // ENJIN 3: DUAL-PATH PACKET DUPLICATION (WI-FI + 5G/4G SERENTAK)
+    // ENJIN 3: DUAL-PATH SELAMAT (PASSIVE CALLBACK + NOT_VPN + SEMAKAN RELAY)
     // =========================================================================
     fun startDualPath(context: Context, configText: String, onStatus: (String) -> Unit = {}) {
         stopDualPath(context)
@@ -296,22 +315,31 @@ object NetBoostProEngine {
 
         val (host, port) = parseEndpoint(configText)
         dualRunning.set(true)
+        relayVerified.set(false)
 
+        fun postStatus() {
+            val st = getDualPathStatus()
+            engineScope.launch(Dispatchers.Main) { onStatus(st) }
+        }
+
+        // Guna registerNetworkCallback (PASIF) + NOT_VPN supaya TIDAK merampas laluan internet/VPN Android
         val wReq = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
 
         val cReq = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
 
         wifiCb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 wifiNetwork = network
-                rebindWifiSocket(network)
-                onStatus(getDualPathStatus())
+                if (relayVerified.get()) rebindWifiSocket(network)
+                postStatus()
             }
 
             override fun onLost(network: Network) {
@@ -320,15 +348,15 @@ object NetBoostProEngine {
                     try { wifiSocket?.close() } catch (_: Exception) {}
                     wifiSocket = null
                 }
-                onStatus(getDualPathStatus())
+                postStatus()
             }
         }
 
         cellCb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 cellNetwork = network
-                rebindCellSocket(network)
-                onStatus(getDualPathStatus())
+                if (relayVerified.get()) rebindCellSocket(network)
+                postStatus()
             }
 
             override fun onLost(network: Network) {
@@ -337,22 +365,48 @@ object NetBoostProEngine {
                     try { cellSocket?.close() } catch (_: Exception) {}
                     cellSocket = null
                 }
-                onStatus(getDualPathStatus())
+                postStatus()
             }
         }
 
-        try { cm.requestNetwork(wReq, wifiCb!!) } catch (_: Exception) {}
-        try { cm.requestNetwork(cReq, cellCb!!) } catch (_: Exception) {}
-        onStatus(getDualPathStatus())
+        try { cm.registerNetworkCallback(wReq, wifiCb!!) } catch (_: Exception) {}
+        try { cm.registerNetworkCallback(cReq, cellCb!!) } catch (_: Exception) {}
+        postStatus()
 
-        // Gelung penghantaran kembar (Wi-Fi + 5G) ke pelayan relay VPS (netboost-relay.go)
+        // Sahkan dahulu sama ada endpoint benar-benar menjalankan netboost-relay.go sebelum menghantar NBDP
         dualJob = engineScope.launch {
-            val addr = try { InetAddress.getByName(host) } catch (_: Exception) { null } ?: return@launch
-            while (isActive && dualRunning.get()) {
-                val heartbeat = "SYNC".toByteArray()
-                sendDuplicatedPacket(heartbeat, addr, port)
-                delay(500L)
+            val isRelay = checkRelaySupport(host, port)
+            relayVerified.set(isRelay)
+            if (isRelay) {
+                wifiNetwork?.let { rebindWifiSocket(it) }
+                cellNetwork?.let { rebindCellSocket(it) }
+                postStatus()
+                val addr = try { InetAddress.getByName(host) } catch (_: Exception) { null } ?: return@launch
+                while (isActive && dualRunning.get()) {
+                    sendDuplicatedPacket("SYNC".toByteArray(), addr, port)
+                    delay(1000L)
+                }
+            } else {
+                // Tiada relay Go: kekal dalam Mod Pantau Selamat tanpa mengganggu internet/WireGuard
+                postStatus()
             }
+        }
+    }
+
+    private fun checkRelaySupport(host: String, port: Int): Boolean {
+        return try {
+            val addr = InetAddress.getByName(host)
+            DatagramSocket().use { sock ->
+                sock.soTimeout = 350
+                val probe = ByteBuffer.allocate(8).put("NBPR".toByteArray()).putInt(0).array()
+                sock.send(DatagramPacket(probe, probe.size, addr, port))
+                val recv = ByteArray(16)
+                val rp = DatagramPacket(recv, recv.size)
+                sock.receive(rp)
+                rp.length >= 4 && String(recv, 0, 4) == "NBPR"
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -360,7 +414,6 @@ object NetBoostProEngine {
         try { wifiSocket?.close() } catch (_: Exception) {}
         try {
             val s = DatagramSocket()
-            try { s.trafficClass = DSCP_EF_CLASS } catch (_: Exception) {}
             network.bindSocket(s)
             wifiSocket = s
         } catch (_: Exception) {}
@@ -370,13 +423,13 @@ object NetBoostProEngine {
         try { cellSocket?.close() } catch (_: Exception) {}
         try {
             val s = DatagramSocket()
-            try { s.trafficClass = DSCP_EF_CLASS } catch (_: Exception) {}
             network.bindSocket(s)
             cellSocket = s
         } catch (_: Exception) {}
     }
 
     fun sendDuplicatedPacket(payload: ByteArray, host: InetAddress, port: Int) {
+        if (!relayVerified.get()) return
         val seq = dualSeq.getAndIncrement()
         val frame = ByteBuffer.allocate(8 + payload.size)
             .put("NBDP".toByteArray())
@@ -385,19 +438,16 @@ object NetBoostProEngine {
             .array()
 
         wifiSocket?.let { sock ->
-            try {
-                sock.send(DatagramPacket(frame, frame.size, host, port))
-            } catch (_: Exception) {}
+            try { sock.send(DatagramPacket(frame, frame.size, host, port)) } catch (_: Exception) {}
         }
         cellSocket?.let { sock ->
-            try {
-                sock.send(DatagramPacket(frame, frame.size, host, port))
-            } catch (_: Exception) {}
+            try { sock.send(DatagramPacket(frame, frame.size, host, port)) } catch (_: Exception) {}
         }
     }
 
     fun stopDualPath(context: Context) {
         dualRunning.set(false)
+        relayVerified.set(false)
         dualJob?.cancel()
         dualJob = null
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

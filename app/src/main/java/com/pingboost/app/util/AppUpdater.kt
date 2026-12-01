@@ -180,6 +180,7 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.33" -> "• Baiki isu internet terputus apabila Dual-Path & RRC Warmer diaktifkan\n• Guna pemantauan pasif selamat (NOT_VPN) & buang tanda DSCP yang disekat Data SIM"
         "1.3.32" -> "• Enjin NetBoost Pro: Burst-Train P99 + Auto-MTU Probing\n• Cellular RRC-State Warmer + Penandaan DSCP EF (WMM AC_VO)\n• Mod Dual-Path Wi-Fi + 5G Serentak (serasi pelayan relay Go VPS)"
         "1.3.31" -> "• Kemas kini dalam aplikasi lebih stabil dengan semakan versi, User-Agent, & FileProvider\n• Kad MTU & Keepalive kemas sebaris pada tab VPS/WG"
         "1.3.30" -> "• Baiki ralat kompilasi UI & paparkan butang pilihan MTU / Keepalive pada tab VPS/WG\n• Kemas kini nota perubahan v1.3.30"
