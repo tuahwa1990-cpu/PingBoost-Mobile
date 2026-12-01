@@ -452,6 +452,128 @@ fun WireGuardVpsScreen(
                 }
             }
         }
+        item {
+            val proCtx = androidx.compose.ui.platform.LocalContext.current
+            val proScope = rememberCoroutineScope()
+            val proPrefs = proCtx.getSharedPreferences("netboost_tuning", android.content.Context.MODE_PRIVATE)
+            var burstLoading by remember { mutableStateOf(false) }
+            var burstSummary by remember { mutableStateOf("") }
+            var detectedMtu by remember { mutableStateOf<Int?>(null) }
+            var rrcActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isRrcWarmerActive()) }
+            var dualActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isDualPathActive()) }
+            var dualStatus by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.getDualPathStatus()) }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "NetBoost Pro Engine (P99 · RRC · Dual-Path)",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "DSCP EF (WMM AC_VO) + Anti-Modem Sleep + Wi-Fi/5G Kembar",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                    Button(
+                        onClick = {
+                            if (!burstLoading) {
+                                proScope.launch {
+                                    burstLoading = true
+                                    burstSummary = "Mengukur Burst-Train P99 & Path-MTU..."
+                                    val res = com.pingboost.app.net.NetBoostProEngine.runBurstTrainAndMtuProbe(proCtx, configText)
+                                    burstSummary = res.toSummary()
+                                    detectedMtu = res.optimalMtu
+                                    proPrefs.edit().putString("mtu_mode", res.optimalMtu.toString()).apply()
+                                    burstLoading = false
+                                }
+                            }
+                        },
+                        enabled = !burstLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (burstLoading) "Menguji P99 & MTU..." else "Burst-Train P99 + Auto-MTU",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (burstSummary.isNotEmpty()) {
+                        Text(
+                            text = burstSummary + if (detectedMtu != null) "\n(MTU $detectedMtu disimpan automatik)" else "",
+                            color = AccentGreen,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (rrcActive) {
+                                    com.pingboost.app.net.NetBoostProEngine.stopRrcWarmer()
+                                    rrcActive = false
+                                } else {
+                                    com.pingboost.app.net.NetBoostProEngine.startRrcWarmer(configText)
+                                    rrcActive = true
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(if (rrcActive) AccentGreen else CardBorder)
+                        ) {
+                            Text(
+                                text = if (rrcActive) "RRC+DSCP: ON" else "RRC+DSCP: OFF",
+                                color = if (rrcActive) Color.Black else Color.White,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (dualActive) {
+                                    com.pingboost.app.net.NetBoostProEngine.stopDualPath(proCtx)
+                                    dualActive = false
+                                    dualStatus = "Dual-Path: Tidak aktif"
+                                } else {
+                                    com.pingboost.app.net.NetBoostProEngine.startDualPath(proCtx, configText) { st ->
+                                        dualStatus = st
+                                    }
+                                    dualActive = true
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(if (dualActive) AccentGreen else CardBorder)
+                        ) {
+                            Text(
+                                text = if (dualActive) "Dual-Path: ON" else "Dual-Path: OFF",
+                                color = if (dualActive) Color.Black else Color.White,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    Text(
+                        text = dualStatus,
+                        color = if (dualActive) AccentGreen else TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
 
         item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
