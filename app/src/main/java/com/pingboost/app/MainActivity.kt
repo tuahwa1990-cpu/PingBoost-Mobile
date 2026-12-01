@@ -69,6 +69,12 @@ class MainActivity : ComponentActivity() {
                 onToggleWireGuard = { enable, configText, splitPkgs ->
                     if (enable) run {
                         val prefs = getSharedPreferences("netboost_prefs", MODE_PRIVATE)
+                        if (!prefs.contains("wg_use_exclude_mode")) {
+                            prefs.edit().putBoolean("wg_use_exclude_mode", true).apply()
+                        }
+                        if (!prefs.contains("wg_bypass_chrome")) {
+                            prefs.edit().putBoolean("wg_bypass_chrome", true).apply()
+                        }
                         val useExclude = prefs.getBoolean("wg_use_exclude_mode", true)
                         val bypassChrome = prefs.getBoolean("wg_bypass_chrome", true)
                         val mode = if (useExclude) SplitTunnelMode.EXCLUDE_SELECTED else SplitTunnelMode.INCLUDE_SELECTED
