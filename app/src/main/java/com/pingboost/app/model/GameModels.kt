@@ -7,6 +7,8 @@ data class DnsOption(val name: String, val primary: String, val secondary: Strin
 object AppCatalog {
     val defaultGames = listOf(
         GameItem("mlbb", "Mobile Legends: Bang Bang", "com.mobile.legends", "MOBA", "Asia - Singapore"),
+        GameItem("mlbb_mi", "MLBB (MI)", "com.mobilelegends.mi", "MOBA", "Asia - Singapore"),
+        GameItem("mlbb_vng", "MLBB VNG", "com.mobile.legends.vng", "MOBA", "Asia - Singapore"),
         GameItem("codm", "Call of Duty: Mobile", "com.garena.game.codm", "FPS", "Asia - Singapore"),
         GameItem("ff", "Free Fire", "com.dts.freefireth", "Battle Royale", "Asia - Kuala Lumpur"),
         GameItem("pubgm", "PUBG Mobile", "com.tencent.ig", "Battle Royale", "Asia - Singapore"),
