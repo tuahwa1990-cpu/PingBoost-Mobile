@@ -48,9 +48,50 @@ fun getStrings(lang: AppLang): UiStrings = when (lang) {
         "Connect VPS", "Disconnect", "WireGuard Config (.conf)", "Settings & Updates",
         "App Language", "App Update", "Current Version", "Check for Updates",
         "Checking...", "Download & Install", "Downloading...", "Your app is already up to date.",
+
+        var useExcludeMode by rememberSaveable { mutableStateOf(true) }
+        var excludeChrome by rememberSaveable { mutableStateOf(true) }
+        val activeSplitMode = if (useExcludeMode) SplitTunnelMode.EXCLUDE_SELECTED else SplitTunnelMode.INCLUDE_SELECTED
+        val activePackages = remember(selectedPackages, useExcludeMode, excludeChrome) {
+            if (useExcludeMode) {
+                buildSet {
+                    if (excludeChrome) add("com.android.chrome")
+                    addAll(selectedPackages)
+                }
+            } else {
+                selectedPackages
+            }
+        }
+
         "New version available:", "Split Tunneling (Games Only)", "Route only selected games through WireGuard VPS.",
         "Floating Ping Overlay", "Show live ping & jitter bubble over your games."
     )
+            Row(modifier = Modifier.padding(top = 6.dp)) {
+                Text(
+                    text = if (useExcludeMode) "Mod: Exclude (Bypass WARP)" else "Mod: Include (Game Sahaja)",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Row(modifier = Modifier.padding(top = 4.dp)) {
+                androidx.compose.material3.FilterChip(
+                    selected = useExcludeMode,
+                    onClick = { useExcludeMode = true },
+                    label = { Text("Exclude Mode") }
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = !useExcludeMode,
+                    onClick = { useExcludeMode = false },
+                    label = { Text("Include Mode") },
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = excludeChrome,
+                    onClick = { excludeChrome = !excludeChrome },
+                    label = { Text("Bypass Chrome") },
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+
     AppLang.ZH -> UiStrings(
         "主页", "地区", "监控", "VPS/WG", "设置",
         "我的游戏", "加速", "停止", "待机",

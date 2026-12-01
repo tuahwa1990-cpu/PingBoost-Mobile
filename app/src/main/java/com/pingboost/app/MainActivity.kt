@@ -37,6 +37,7 @@ import com.pingboost.app.network.PingAnalyzer
 import com.pingboost.app.overlay.FloatingPingService
 import com.pingboost.app.util.*
 import com.pingboost.app.vpn.GameVpnService
+import com.pingboost.app.vpn.SplitTunnelMode
 import com.pingboost.app.vpn.WireGuardManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
