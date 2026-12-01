@@ -146,10 +146,10 @@ private suspend fun probeWireGuardEndpoint(
     splitPackages: Set<String>
 ): String {
     if (!isWgActive) {
-        return "VPS Mati — Game ($gamePkg) tidak melalui VPS"
+        return "VPS Down — Game ($gamePkg) not routed through VPS"
     }
     if (splitEnabled && !splitPackages.contains(gamePkg)) {
-        return "VPS Aktif — $gamePkg tidak dipilih (Split Games Only)"
+        return "VPS Active — $gamePkg not selected (Split Games Only)"
     }
     val endpointLine = configText.lines().firstOrNull {
         it.trim().startsWith("Endpoint", ignoreCase = true)
@@ -177,9 +177,9 @@ private suspend fun probeWireGuardEndpoint(
             null
         }
     }
-    val modeTag = if (splitEnabled) "Game Terpilih" else "Terowong Penuh"
+    val modeTag = if (splitEnabled) "Selected Games" else "Full Tunnel"
     return if (rttMs != null) {
-        "VPS Aktif — $gamePkg terhala ke VPS (${rttMs}ms · $modeTag)"
+        "VPS Aktif — $gamePkg routed to VPS (${rttMs}ms · $modeTag)"
     } else {
         "VPS Aktif — $gamePkg melalui terowong ($modeTag)"
     }
@@ -260,7 +260,7 @@ fun NetBoostApp(
                     gameRouteResult = gameRouteResult,
                     onTestGameRoute = {
                         scope.launch {
-                            gameRouteResult = "Menyemak laluan ${selectedGame.packageName}..."
+                            gameRouteResult = "Checking route for ${selectedGame.packageName}..."
                             gameRouteResult = probeWireGuardEndpoint(
                                 configText = wgConfig,
                                 gamePkg = selectedGame.packageName,
