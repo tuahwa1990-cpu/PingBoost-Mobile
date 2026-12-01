@@ -413,7 +413,7 @@ fun WireGuardVpsScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         "MTU & Keepalive Profile",
@@ -424,62 +424,27 @@ fun WireGuardVpsScreen(
                     Text(
                         "Aktif: MTU=$selectedMtu · KA=$selectedKa",
                         color = TextMuted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        softWrap = false
+                        fontSize = 12.sp
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("Auto", "1280", "1320", "1380").forEach { m ->
-                            val isSelected = selectedMtu == m
-                            Button(
-                                onClick = {
-                                    selectedMtu = m
-                                    prefs.edit().putString("mtu_mode", m).apply()
-                                },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSelected) AccentBlue else CardBorder
-                                )
-                            ) {
-                                Text(
-                                    text = if (m == "Auto") "Auto" else m,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                            Button(onClick = {
+                                selectedMtu = m
+                                prefs.edit().putString("mtu_mode", m).apply()
+                            }) {
+                                Text(text = if (m == "Auto") "MTU Auto" else m, fontSize = 10.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Auto", "15", "25", "0").forEach { k ->
-                            val isSelected = selectedKa == k
-                            Button(
-                                onClick = {
-                                    selectedKa = k
-                                    prefs.edit().putString("ka_mode", k).apply()
-                                },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSelected) AccentBlue else CardBorder
-                                )
-                            ) {
+                            Button(onClick = {
+                                selectedKa = k
+                                prefs.edit().putString("ka_mode", k).apply()
+                            }) {
                                 Text(
-                                    text = when (k) {
-                                        "Auto" -> "KA Auto"
-                                        "0" -> "KA Off"
-                                        else -> "${k}s"
-                                    },
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    if (k == "Auto") "KA Auto" else if (k == "0") "KA Off" else "${k}s",
+                                    fontSize = 11.sp
                                 )
                             }
                         }
