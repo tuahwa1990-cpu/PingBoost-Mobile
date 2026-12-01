@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Latar belakang obsidian cyber -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="72">
+                <item android:offset="0.0" android:color="#FF241022" />
+                <item android:offset="0.55" android:color="#FF120814" />
+                <item android:offset="1.0" android:color="#FF07050A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Aura cahaya neon sian di penjuru atas kanan -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="82"
+                android:centerY="26"
+                android:gradientRadius="46">
+                <item android:offset="0.0" android:color="#3A00E5FF" />
+                <item android:offset="1.0" android:color="#0000E5FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Aura cahaya neon merah crimson di penjuru bawah kiri -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="26"
+                android:centerY="82"
+                android:gradientRadius="46">
+                <item android:offset="0.0" android:color="#45FF1744" />
+                <item android:offset="1.0" android:color="#00FF1744" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Gelang HUD futuristik halus -->
+    <path
+        android:pathData="M54,14 A40,40 0 1,0 54,94 A40,40 0 1,0 54,14 Z"
+        android:strokeColor="#18FFFFFF"
+        android:strokeWidth="0.9" />
+    <path
+        android:pathData="M54,20 A34,34 0 1,0 54,88 A34,34 0 1,0 54,20 Z"
+        android:strokeColor="#22FF1744"
+        android:strokeWidth="0.8" />
+</vector>

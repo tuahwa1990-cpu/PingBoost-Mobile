@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Cahaya teras lembut di belakang kilat -->
+    <path android:pathData="M54,28 A24,24 0 1,0 54,76 A24,24 0 1,0 54,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="52"
+                android:gradientRadius="24">
+                <item android:offset="0.0" android:color="#55FF1744" />
+                <item android:offset="0.55" android:color="#2200E5FF" />
+                <item android:offset="1.0" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Landasan lengkungan meter ping (270 darjah) -->
+    <path
+        android:pathData="M34.9,73.1 A27,27 0 1,1 73.1,73.1"
+        android:strokeColor="#2CFFFFFF"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round" />
+
+    <!-- Lapisan cahaya neon meter ping -->
+    <path
+        android:pathData="M34.9,73.1 A27,27 0 1,1 73.1,73.1"
+        android:strokeWidth="7.8"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="72"
+                android:endX="78"
+                android:endY="72">
+                <item android:offset="0.0" android:color="#55FF1744" />
+                <item android:offset="0.5" android:color="#5500E5FF" />
+                <item android:offset="1.0" android:color="#5500E676" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Teras utama lengkungan meter ping (Merah -> Sian -> Hijau Neon) -->
+    <path
+        android:pathData="M34.9,73.1 A27,27 0 1,1 73.1,73.1"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="70"
+                android:endX="78"
+                android:endY="70">
+                <item android:offset="0.0" android:color="#FFFF1744" />
+                <item android:offset="0.35" android:color="#FFFF3D7F" />
+                <item android:offset="0.7" android:color="#FF00E5FF" />
+                <item android:offset="1.0" android:color="#FF00E676" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Senggatan HUD meter kelajuan -->
+    <path
+        android:pathData="M54,23 L54,26 M32,42 L34.5,43.5 M76,42 L73.5,43.5 M27,54 L30,54 M81,54 L78,54"
+        android:strokeColor="#AAFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+
+    <!-- Bayangan neon kilat turbo -->
+    <path
+        android:pathData="M60.5,33.5 L42.5,53.5 L53,53.5 L47.5,68.5 L65.5,48.5 L55,48.5 Z"
+        android:strokeColor="#6600E5FF"
+        android:strokeWidth="3.2"
+        android:strokeLineJoin="round" />
+
+    <!-- Kilat turbo utama futuristik -->
+    <path android:pathData="M60.5,33.5 L42.5,53.5 L53,53.5 L47.5,68.5 L65.5,48.5 L55,48.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="46"
+                android:startY="34"
+                android:endX="62"
+                android:endY="68">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="0.48" android:color="#FF80F8FF" />
+                <item android:offset="1.0" android:color="#FFFF1744" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Gelombang nadi ping (Low Latency Pulse) di bahagian bawah -->
+    <path
+        android:pathData="M40.5,75.5 L47,75.5 L50,71.5 L54,79.5 L58,73 L61,75.5 L67.5,75.5"
+        android:strokeColor="#5500E676"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M40.5,75.5 L47,75.5 L50,71.5 L54,79.5 L58,73 L61,75.5 L67.5,75.5"
+        android:strokeColor="#FF00E676"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
