@@ -50,21 +50,47 @@ PersistentKeepalive = 25"""
         false
     }
 
-    private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
-        val normalized = rawConfig
-            .replace("\r\n", "\n")
-            .replace(Regex("(PrivateKey|PublicKey|PresharedKey|Address|DNS|MTU|AllowedIPs|Endpoint|PersistentKeepalive)\\s*=\\s*\\n\\s*"), "$1 = ").replace(Regex("\\s*(\\[(Interface|Peer)\\])\\s*"), "\n$1\n")
+    private fun sanitizeRawLines(rawConfig: String): List<String> {
+        val keys = listOf(
+            "PrivateKey", "PublicKey", "PresharedKey",
+            "Address", "DNS", "MTU", "AllowedIPs",
+            "Endpoint", "PersistentKeepalive", "Table", "FwMark", "SaveConfig"
+        )
+        val rawLines = rawConfig.replace("\r\n", "\n").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val merged = mutableListOf<String>()
 
-        val cleanedLines = normalized.lines()
-            .map { it.trim() }
+        for (line in rawLines) {
+            if (line.equals("[Interface]", ignoreCase = true) || line.equals("[Peer]", ignoreCase = true)) {
+                merged.add(line)
+                continue
+            }
+            val matchedKey = keys.firstOrNull { k ->
+                line.equals("$k =", ignoreCase = true) || line.equals(k, ignoreCase = true)
+            }
+            if (matchedKey != null) {
+                merged.add("$matchedKey =")
+                continue
+            }
+            val prevIdx = merged.lastIndex
+            if (prevIdx >= 0 && merged[prevIdx].endsWith("=")) {
+                merged[prevIdx] = "${merged[prevIdx]} $line"
+            } else {
+                merged.add(line)
+            }
+        }
+        return merged
+    }
+
+    private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
+        val lines = sanitizeRawLines(rawConfig)
             .filterNot { it.startsWith("IncludedApplications", ignoreCase = true) }
 
         val validPackages = includedPackages.filter { isPackageInstalled(it) }
-        if (validPackages.isEmpty()) return cleanedLines.joinToString("\n")
+        if (validPackages.isEmpty()) return lines.joinToString("\n")
 
         val result = mutableListOf<String>()
         var injected = false
-        for (line in cleanedLines) {
+        for (line in lines) {
             result.add(line)
             if (!injected && line.equals("[Interface]", ignoreCase = true)) {
                 result.add("IncludedApplications = ${validPackages.joinToString(", ")}")
