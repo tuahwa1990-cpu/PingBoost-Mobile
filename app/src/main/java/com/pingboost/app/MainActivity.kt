@@ -67,14 +67,14 @@ class MainActivity : ComponentActivity() {
                     if (enable) startDnsVpn(game, dns) else stopDnsVpn()
                 },
                 onToggleWireGuard = { enable, configText, splitPkgs ->
-                    if (enable) {
+                    if (enable) run {
                         val prefs = getSharedPreferences("netboost_prefs", MODE_PRIVATE)
                         val useExclude = prefs.getBoolean("wg_use_exclude_mode", true)
                         val bypassChrome = prefs.getBoolean("wg_bypass_chrome", true)
                         val mode = if (useExclude) SplitTunnelMode.EXCLUDE_SELECTED else SplitTunnelMode.INCLUDE_SELECTED
                         val pkgs = if (useExclude && bypassChrome) splitPkgs + setOf("com.android.chrome") else splitPkgs
                         startWireGuard(configText, pkgs, mode)
-                    }() else stopWireGuard()
+                    } else stopWireGuard()
                 },
                 onToggleOverlay = { enable, region ->
                     toggleFloatingOverlay(enable, region)
