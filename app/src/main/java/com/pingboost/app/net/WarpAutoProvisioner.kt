@@ -1,5 +1,6 @@
 package com.pingboost.app.net
 
+import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,6 +19,8 @@ data class WarpProvisionResult(
     val configText: String = "",
     val endpoint: String = "",
     val avgMs: Double? = null,
+    val optimalMtu: Int = 1280,
+    val optimalKa: Int = 15,
     val message: String = ""
 )
 
@@ -98,7 +101,7 @@ object WarpAutoProvisioner {
         return privB64 to pubB64
     }
 
-    suspend fun provisionUniqueWarpConfig(): WarpProvisionResult = withContext(Dispatchers.IO) {
+    suspend fun provisionUniqueWarpConfig(context: Context? = null): WarpProvisionResult = withContext(Dispatchers.IO) {
         try {
             val (privB64, pubB64) = generateX25519KeyPair()
 
@@ -165,35 +168,48 @@ object WarpAutoProvisioner {
             val peer = cfg.getJSONArray("peers").getJSONObject(0)
             val peerPub = peer.getString("public_key")
 
-            // Imbas Endpoint IPv4 terpantas untuk keserasian maksimum semua telco/Wi-Fi pelanggan
             val best = NetBoostProEngine.scanFastestWarpEndpoint(ipv4Only = true)
             val endpointHost = best?.ip ?: "188.114.97.1"
             val endpointPort = best?.port ?: 2408
+
+            var optimalMtu = 1280
+            var optimalKa = 15
+            if (context != null) {
+                val tuned = NetBoostProEngine.autoTuneMtuAndKeepalive(
+                    context,
+                    "Endpoint = $endpointHost:$endpointPort"
+                )
+                optimalMtu = tuned.optimalMtu
+                optimalKa = tuned.optimalKa
+            }
 
             val conf = buildString {
                 appendLine("[Interface]")
                 appendLine("PrivateKey = $privB64")
                 appendLine("Address = $addrV4/32")
                 appendLine("DNS = 1.1.1.1")
-                appendLine("MTU = 1280")
+                appendLine("MTU = $optimalMtu")
                 appendLine()
                 appendLine("[Peer]")
                 appendLine("PublicKey = $peerPub")
                 appendLine("AllowedIPs = 0.0.0.0/0")
                 appendLine("Endpoint = $endpointHost:$endpointPort")
-                appendLine("PersistentKeepalive = 15")
+                appendLine("PersistentKeepalive = $optimalKa")
             }
 
             val msInfo = if (best != null) {
                 " (${String.format(Locale.US, "%.1f", best.avgMs)}ms)"
             } else ""
+            val dualInfo = if (NetBoostProEngine.hasBothWifiAndSim()) "Auto Dual-Path: ON" else "Dual-Path: Auto-OFF"
 
             WarpProvisionResult(
                 success = true,
                 configText = conf,
                 endpoint = "$endpointHost:$endpointPort",
                 avgMs = best?.avgMs,
-                message = "WARP Unik Sedia: $endpointHost:$endpointPort$msInfo\nMTU=1280 · KA=15s · RRC=ON"
+                optimalMtu = optimalMtu,
+                optimalKa = optimalKa,
+                message = "Siap Penuh: $endpointHost:$endpointPort$msInfo\nMTU=$optimalMtu · KA=${optimalKa}s · RRC=ON · $dualInfo"
             )
         } catch (e: Exception) {
             WarpProvisionResult(

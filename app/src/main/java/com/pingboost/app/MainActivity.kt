@@ -466,24 +466,52 @@ fun WireGuardVpsScreen(
             var dualStatus by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.getDualPathStatus()) }
             var autoSetupLoading by remember { mutableStateOf(false) }
             var autoSetupStatus by remember { mutableStateOf("") }
+            var mtuKaLoading by remember { mutableStateOf(false) }
+            var mtuKaStatus by remember { mutableStateOf("") }
             val applyProConfig: (String) -> Unit = { onConfigChange(it) }
+            val saveOptimalMtuKa: (Int, Int) -> Unit = { mtuVal, kaVal ->
+                proPrefs.edit()
+                    .putString("mtu_mode", mtuVal.toString())
+                    .putString("ka_mode", kaVal.toString())
+                    .apply()
+                selectedMtu = mtuVal.toString()
+                selectedKa = kaVal.toString()
+            }
+
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                com.pingboost.app.net.NetBoostProEngine.ensureAutoDualPathWatcher(proCtx, configText)
+                com.pingboost.app.net.NetBoostProEngine.setAutoDualPathUiListener { isActiveNow, stText ->
+                    dualActive = isActiveNow
+                    dualStatus = stText
+                }
+                onDispose {
+                    com.pingboost.app.net.NetBoostProEngine.setAutoDualPathUiListener(null)
+                }
+            }
+
+            androidx.compose.runtime.LaunchedEffect(configText) {
+                com.pingboost.app.net.NetBoostProEngine.updateTrackedConfig(configText)
+            }
 
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                val alreadyDone = proPrefs.getBoolean("warp_auto_ready_v1", false)
+                // Pastikan lalai awal MTU=1280 dan KA=15 jika masih belum ditetapkan
+                if (proPrefs.getString("mtu_mode", "Auto") == "Auto") {
+                    saveOptimalMtuKa(1280, 15)
+                }
+                val alreadyDone = proPrefs.getBoolean("warp_auto_ready_v2", false)
                 if (!alreadyDone && com.pingboost.app.net.WarpAutoProvisioner.needsAutoSetup(configText)) {
                     autoSetupLoading = true
-                    autoSetupStatus = "Menjana kunci WARP unik & imbas pelayan terpantas..."
-                    proPrefs.edit()
-                        .putString("mtu_mode", "1280")
-                        .putString("ka_mode", "15")
-                        .apply()
-                    val res = com.pingboost.app.net.WarpAutoProvisioner.provisionUniqueWarpConfig()
+                    autoSetupStatus = "Menjana kunci WARP unik + Auto-MTU + Auto-KA + Dual-Path..."
+                    val res = com.pingboost.app.net.WarpAutoProvisioner.provisionUniqueWarpConfig(proCtx)
                     if (res.success) {
+                        saveOptimalMtuKa(res.optimalMtu, res.optimalKa)
                         applyProConfig(res.configText)
+                        com.pingboost.app.net.NetBoostProEngine.updateTrackedConfig(res.configText)
                         com.pingboost.app.net.NetBoostProEngine.startRrcWarmer(res.configText, proCtx)
                         rrcActive = true
-                        proPrefs.edit().putBoolean("warp_auto_ready_v1", true).apply()
-                        autoSetupStatus = res.message + "\n(Konfigurasi dikemas kini automatik)"
+                        com.pingboost.app.net.NetBoostProEngine.evaluateAutoDualPath(proCtx)
+                        proPrefs.edit().putBoolean("warp_auto_ready_v2", true).apply()
+                        autoSetupStatus = res.message + "\n(Konfigurasi .conf & profil dikemas kini automatik)"
                     } else {
                         autoSetupStatus = res.message
                     }
@@ -518,18 +546,17 @@ fun WireGuardVpsScreen(
                             if (!autoSetupLoading) {
                                 proScope.launch {
                                     autoSetupLoading = true
-                                    autoSetupStatus = "Mendaftar kunci WARP unik & mencari Endpoint terpantas..."
-                                    proPrefs.edit()
-                                        .putString("mtu_mode", "1280")
-                                        .putString("ka_mode", "15")
-                                        .apply()
-                                    val res = com.pingboost.app.net.WarpAutoProvisioner.provisionUniqueWarpConfig()
+                                    autoSetupStatus = "Auto-Setup Penuh: WARP Unik + Endpoint + MTU + KA + Dual-Path..."
+                                    val res = com.pingboost.app.net.WarpAutoProvisioner.provisionUniqueWarpConfig(proCtx)
                                     if (res.success) {
+                                        saveOptimalMtuKa(res.optimalMtu, res.optimalKa)
                                         applyProConfig(res.configText)
+                                        com.pingboost.app.net.NetBoostProEngine.updateTrackedConfig(res.configText)
                                         com.pingboost.app.net.NetBoostProEngine.startRrcWarmer(res.configText, proCtx)
                                         rrcActive = true
-                                        proPrefs.edit().putBoolean("warp_auto_ready_v1", true).apply()
-                                        autoSetupStatus = res.message + "\n(Konfigurasi dikemas kini automatik)"
+                                        com.pingboost.app.net.NetBoostProEngine.evaluateAutoDualPath(proCtx)
+                                        proPrefs.edit().putBoolean("warp_auto_ready_v2", true).apply()
+                                        autoSetupStatus = res.message + "\n(Konfigurasi .conf & profil dikemas kini automatik)"
                                     } else {
                                         autoSetupStatus = res.message
                                     }
@@ -542,9 +569,9 @@ fun WireGuardVpsScreen(
                         colors = ButtonDefaults.buttonColors(AccentGreen)
                     ) {
                         Text(
-                            if (autoSetupLoading) "Menjana Kunci WARP Unik..." else "Auto-Setup WARP Unik (1-Klik)",
+                            if (autoSetupLoading) "Menyediakan Auto-Setup Penuh..." else "Auto-Setup Penuh 1-Klik (WARP + MTU + KA)",
                             color = Color.Black,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
@@ -553,6 +580,45 @@ fun WireGuardVpsScreen(
                     if (autoSetupStatus.isNotEmpty()) {
                         Text(
                             text = autoSetupStatus,
+                            color = AccentGreen,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (!mtuKaLoading) {
+                                proScope.launch {
+                                    mtuKaLoading = true
+                                    mtuKaStatus = "Menguji MTU (1280/1320/1380) & Keepalive terpantas..."
+                                    val tuned = com.pingboost.app.net.NetBoostProEngine.autoTuneMtuAndKeepalive(proCtx, configText)
+                                    saveOptimalMtuKa(tuned.optimalMtu, tuned.optimalKa)
+                                    if (configText.isNotBlank()) {
+                                        val updated = com.pingboost.app.net.NetBoostProEngine.applyMtuAndKaToConfig(
+                                            configText,
+                                            tuned.optimalMtu,
+                                            tuned.optimalKa
+                                        )
+                                        applyProConfig(updated)
+                                    }
+                                    com.pingboost.app.net.NetBoostProEngine.evaluateAutoDualPath(proCtx)
+                                    mtuKaStatus = tuned.toSummary()
+                                    mtuKaLoading = false
+                                }
+                            }
+                        },
+                        enabled = !mtuKaLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (mtuKaLoading) "Mengesan MTU & KA Terpantas..." else "Auto-MTU + KA Terpantas (1-Klik)",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (mtuKaStatus.isNotEmpty()) {
+                        Text(
+                            text = mtuKaStatus,
                             color = AccentGreen,
                             fontSize = 11.sp
                         )
@@ -598,7 +664,7 @@ fun WireGuardVpsScreen(
                                     if (best != null) {
                                         val updated = com.pingboost.app.net.NetBoostProEngine.replaceEndpoint(configText, best.ip, best.port)
                                         applyProConfig(updated)
-                                        scanSummary = best.toSummary() + "\n(Konfigurasi dikemas kini automatik)"
+                                        scanSummary = best.toSummary() + "\n(Konfigurasi .conf & profil dikemas kini automatik)"
                                     } else {
                                         scanSummary = "Gagal mengimbas Endpoint WARP. Semak sambungan internet."
                                     }

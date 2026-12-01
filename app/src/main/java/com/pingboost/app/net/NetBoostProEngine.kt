@@ -83,6 +83,21 @@ data class WarpEndpointResult(
     }
 }
 
+data class MtuKaTuningResult(
+    val optimalMtu: Int,
+    val optimalKa: Int,
+    val networkLabel: String,
+    val avgMs: Double,
+    val jitterMs: Double
+) {
+    fun toSummary(): String {
+        val avgStr = String.format(Locale.US, "%.1f", avgMs)
+        val jitStr = String.format(Locale.US, "%.1f", jitterMs)
+        return "Auto-MTU: $optimalMtu · Auto-KA: ${optimalKa}s ($networkLabel)\n" +
+            "Avg ${avgStr}ms · Jitter ${jitStr}ms (Disimpan ke .conf & Profil)"
+    }
+}
+
 object NetBoostProEngine {
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -101,6 +116,15 @@ object NetBoostProEngine {
     private var cellCb: ConnectivityManager.NetworkCallback? = null
     private var wifiSocket: DatagramSocket? = null
     private var cellSocket: DatagramSocket? = null
+
+    // Pemantau Auto-ON Dual-Path (Wi-Fi + Data SIM Serentak)
+    private val autoWatcherStarted = AtomicBoolean(false)
+    @Volatile private var autoWifiPresent = false
+    @Volatile private var autoCellPresent = false
+    @Volatile private var latestConfigText: String = ""
+    @Volatile private var autoDualUiListener: ((Boolean, String) -> Unit)? = null
+    private var autoWifiCb: ConnectivityManager.NetworkCallback? = null
+    private var autoCellCb: ConnectivityManager.NetworkCallback? = null
 
     private val safeDnsKeepWarm = byteArrayOf(
         0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -155,19 +179,158 @@ object NetBoostProEngine {
         }
     }
 
+    fun applyMtuAndKaToConfig(configText: String, mtu: Int, keepalive: Int): String {
+        if (configText.isBlank()) return configText
+        var hasMtu = false
+        var hasKa = false
+        val lines = configText.lines().map { ln ->
+            val t = ln.trim()
+            when {
+                t.startsWith("MTU", ignoreCase = true) && t.contains("=") -> {
+                    hasMtu = true
+                    "MTU = $mtu"
+                }
+                t.startsWith("PersistentKeepalive", ignoreCase = true) && t.contains("=") -> {
+                    hasKa = true
+                    "PersistentKeepalive = $keepalive"
+                }
+                else -> ln
+            }
+        }.toMutableList()
+
+        if (!hasMtu) {
+            val ifaceIdx = lines.indexOfFirst { it.trim().equals("[Interface]", ignoreCase = true) }
+            if (ifaceIdx >= 0) {
+                lines.add(ifaceIdx + 1, "MTU = $mtu")
+            } else {
+                lines.add("MTU = $mtu")
+            }
+        }
+        if (!hasKa) {
+            val peerIdx = lines.indexOfFirst { it.trim().equals("[Peer]", ignoreCase = true) }
+            if (peerIdx >= 0) {
+                lines.add("PersistentKeepalive = $keepalive")
+            } else {
+                lines.add("PersistentKeepalive = $keepalive")
+            }
+        }
+        return lines.joinToString("\n")
+    }
+
     fun isRrcWarmerActive(): Boolean = rrcRunning.get()
     fun isDualPathActive(): Boolean = dualRunning.get()
+    fun hasBothWifiAndSim(): Boolean = autoWifiPresent && autoCellPresent
 
     fun getDualPathStatus(): String {
-        if (!dualRunning.get()) return "Dual-Path: Tidak aktif"
-        val hasW = wifiNetwork != null
-        val hasC = cellNetwork != null
-        val relayTag = if (relayVerified.get()) "Relay VPS Aktif" else "Mod Pantau Selamat"
+        if (!dualRunning.get()) {
+            return when {
+                autoWifiPresent && autoCellPresent -> "Auto Dual-Path: Sedia (Wi-Fi + Data SIM)"
+                autoWifiPresent -> "Auto Dual-Path: OFF (Wi-Fi sahaja)"
+                autoCellPresent -> "Auto Dual-Path: OFF (Data SIM sahaja)"
+                else -> "Dual-Path: Tidak aktif"
+            }
+        }
+        val hasW = wifiNetwork != null || autoWifiPresent
+        val hasC = cellNetwork != null || autoCellPresent
+        val relayTag = if (relayVerified.get()) "Relay VPS Aktif" else "Auto-ON Selamat"
         return when {
-            hasW && hasC -> "Dual-Path ($relayTag): Wi-Fi + Data SIM sedia"
+            hasW && hasC -> "Dual-Path ($relayTag): Wi-Fi + Data SIM serentak"
             hasW -> "Dual-Path ($relayTag): Wi-Fi sahaja aktif"
             hasC -> "Dual-Path ($relayTag): Data SIM sahaja aktif"
             else -> "Dual-Path ($relayTag): Mengesan rangkaian..."
+        }
+    }
+
+    // =========================================================================
+    // PEMANTAU AUTO-ON DUAL-PATH (AKTIF AUTOMATIK BILA WI-FI + SIM SERENTAK)
+    // =========================================================================
+    fun setAutoDualPathUiListener(listener: ((Boolean, String) -> Unit)?) {
+        autoDualUiListener = listener
+        if (listener != null) {
+            val activeNow = dualRunning.get()
+            val statusNow = getDualPathStatus()
+            engineScope.launch(Dispatchers.Main) {
+                autoDualUiListener?.invoke(activeNow, statusNow)
+            }
+        }
+    }
+
+    fun updateTrackedConfig(configText: String) {
+        if (configText.isNotBlank()) {
+            latestConfigText = configText
+        }
+    }
+
+    fun ensureAutoDualPathWatcher(context: Context, configText: String) {
+        updateTrackedConfig(configText)
+        val appCtx = context.applicationContext
+        if (!autoWatcherStarted.compareAndSet(false, true)) {
+            evaluateAutoDualPath(appCtx)
+            return
+        }
+        val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+
+        val wReq = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+
+        val cReq = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+
+        autoWifiCb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                autoWifiPresent = true
+                evaluateAutoDualPath(appCtx)
+            }
+
+            override fun onLost(network: Network) {
+                autoWifiPresent = false
+                evaluateAutoDualPath(appCtx)
+            }
+        }
+
+        autoCellCb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                autoCellPresent = true
+                evaluateAutoDualPath(appCtx)
+            }
+
+            override fun onLost(network: Network) {
+                autoCellPresent = false
+                evaluateAutoDualPath(appCtx)
+            }
+        }
+
+        try { cm.registerNetworkCallback(wReq, autoWifiCb!!) } catch (_: Exception) {}
+        try { cm.registerNetworkCallback(cReq, autoCellCb!!) } catch (_: Exception) {}
+    }
+
+    fun evaluateAutoDualPath(context: Context) {
+        val appCtx = context.applicationContext
+        if (autoWifiPresent && autoCellPresent) {
+            if (!dualRunning.get()) {
+                startDualPath(appCtx, latestConfigText) { st ->
+                    notifyAutoDualUi(dualRunning.get(), st)
+                }
+            } else {
+                notifyAutoDualUi(true, getDualPathStatus())
+            }
+        } else {
+            if (dualRunning.get()) {
+                stopDualPath(appCtx)
+            }
+            notifyAutoDualUi(false, getDualPathStatus())
+        }
+    }
+
+    private fun notifyAutoDualUi(active: Boolean, status: String) {
+        engineScope.launch(Dispatchers.Main) {
+            autoDualUiListener?.invoke(active, status)
         }
     }
 
@@ -204,6 +367,106 @@ object NetBoostProEngine {
     private fun releaseLowLatencyLocks() {
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
         try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
+    }
+
+    // =========================================================================
+    // ENJIN AUTO-MTU + AUTO-KA TERPANTAS (1-KLIK)
+    // =========================================================================
+    suspend fun autoTuneMtuAndKeepalive(
+        context: Context,
+        configText: String
+    ): MtuKaTuningResult = withContext(Dispatchers.IO) {
+        val (host, _) = parseEndpoint(configText)
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val isCell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        val netLabel = when {
+            autoWifiPresent && autoCellPresent -> "Wi-Fi + Data SIM"
+            isWifi -> "Wi-Fi"
+            isCell -> "Data SIM 4G/5G"
+            else -> "Rangkaian Aktif"
+        }
+
+        // Ukur bacaan asas ping & jitter untuk tentukan KA terpantas/paling stabil
+        val probeTarget = if (host.isNotBlank()) host else "1.1.1.1"
+        val isV6 = probeTarget.contains(":")
+        val pingBin = if (isV6) "/system/bin/ping6" else "/system/bin/ping"
+        val samples = mutableListOf<Double>()
+        try {
+            val proc = ProcessBuilder(pingBin, "-c", "5", "-i", "0.2", "-W", "1", probeTarget)
+                .redirectErrorStream(true)
+                .start()
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            proc.waitFor()
+            for (m in Regex("time=([0-9.]+)\\s*ms").findAll(out)) {
+                m.groupValues[1].toDoubleOrNull()?.let { samples.add(it) }
+            }
+        } catch (_: Exception) {}
+
+        val avgMs = if (samples.isNotEmpty()) samples.average() else 25.0
+        var jitSum = 0.0
+        for (i in 1 until samples.size) {
+            jitSum += abs(samples[i] - samples[i - 1])
+        }
+        val jitterMs = if (samples.size > 1) jitSum / (samples.size - 1) else 3.0
+
+        // Pilih MTU terpantas & tanpa fragmentasi (lalai selamat 1280 untuk Data SIM / IPv6)
+        val bestMtu = selectFastestPassingMtu(probeTarget, isCellOnly = !isWifi)
+
+        // Pilih KA terpantas & stabil (lalai 15s untuk Data SIM/Dual-Path/jitter, 25s jika Wi-Fi gentian sangat stabil)
+        val bestKa = if (isWifi && !autoCellPresent && samples.size >= 4 && jitterMs < 3.5 && avgMs < 18.0) {
+            25
+        } else {
+            15
+        }
+
+        MtuKaTuningResult(
+            optimalMtu = bestMtu,
+            optimalKa = bestKa,
+            networkLabel = netLabel,
+            avgMs = avgMs,
+            jitterMs = jitterMs
+        )
+    }
+
+    private fun selectFastestPassingMtu(host: String, isCellOnly: Boolean): Int {
+        if (host.contains(":")) return 1280
+        // Data SIM diutamakan 1280 (elak fragmentasi 464XLAT); uji 1320 hanya jika jelas lebih pantas
+        val candidates = if (isCellOnly) listOf(1280, 1320) else listOf(1280, 1320, 1380)
+        var bestMtu = 1280
+        var bestRtt = Double.MAX_VALUE
+
+        for (wgMtu in candidates) {
+            val icmpPayload = (wgMtu + 60) - 28
+            try {
+                val proc = ProcessBuilder(
+                    "/system/bin/ping", "-M", "do", "-c", "2", "-i", "0.2", "-W", "1", "-s", "$icmpPayload", host
+                ).redirectErrorStream(true).start()
+                val out = proc.inputStream.bufferedReader().use { it.readText() }
+                val code = proc.waitFor()
+                if (code == 0) {
+                    val times = Regex("time=([0-9.]+)\\s*ms")
+                        .findAll(out)
+                        .mapNotNull { it.groupValues[1].toDoubleOrNull() }
+                        .toList()
+                    if (times.isNotEmpty()) {
+                        val avg = times.average()
+                        // Pilih MTU lebih besar hanya jika sekurang-kurangnya sama pantas atau lebih pantas daripada 1280
+                        if (wgMtu == 1280) {
+                            bestMtu = 1280
+                            bestRtt = avg
+                        } else if (avg + 0.5 < bestRtt) {
+                            bestMtu = wgMtu
+                            bestRtt = avg
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                break
+            }
+        }
+        return bestMtu
     }
 
     suspend fun runBurstTrainAndMtuProbe(
@@ -294,7 +557,11 @@ object NetBoostProEngine {
             }
         }
 
-        val optimalMtu = probeOptimalPathMtu(context, host)
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        val isCellOnly = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true
+        val optimalMtu = selectFastestPassingMtu(host, isCellOnly = isCellOnly)
+
         if (samples.isEmpty()) {
             return@withContext BurstProbeResult(
                 host = host,
@@ -349,32 +616,6 @@ object NetBoostProEngine {
         )
     }
 
-    private fun probeOptimalPathMtu(context: Context, host: String): Int {
-        if (host.contains(":")) {
-            return 1280
-        }
-        val candidates = listOf(1380, 1320, 1280)
-        for (wgMtu in candidates) {
-            val icmpPayload = (wgMtu + 60) - 28
-            try {
-                val proc = ProcessBuilder(
-                    "/system/bin/ping", "-M", "do", "-c", "1", "-W", "1", "-s", "$icmpPayload", host
-                ).redirectErrorStream(true).start()
-                if (proc.waitFor() == 0) return wgMtu
-            } catch (_: Exception) {
-                break
-            }
-        }
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-        val isCell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true &&
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true
-        return if (isCell) 1280 else 1320
-    }
-
-    // =========================================================================
-    // ENJIN 2: ADAPTIVE 450ms cDRX PACING + OS LOW-LATENCY LOCKS + 32KB SOCKET
-    // =========================================================================
     fun startRrcWarmer(configText: String, context: Context? = null) {
         stopRrcWarmer()
         rrcRunning.set(true)
@@ -585,17 +826,12 @@ object NetBoostProEngine {
         cellSocket = null
     }
 
-    // =========================================================================
-    // ENJIN 4: DUAL-STACK IPv6 (PINTAS 464XLAT) + IPv4 AUTO-SCAN + ARBITRATOR
-    // =========================================================================
     suspend fun scanFastestWarpEndpoint(ipv4Only: Boolean = false): WarpEndpointResult? = coroutineScope {
         val candidates = listOf(
-            // Native IPv6 WARP (memintas terjemahan 464XLAT/CGNAT pada 4G+/5G Malaysia)
             "2606:4700:d0::a29f:c001", "2606:4700:d0::a29f:c002",
             "2606:4700:d0::a29f:c101", "2606:4700:d0::a29f:c301",
             "2606:4700:d1::a29f:c001", "2606:4700:d1::a29f:c002",
             "2606:4700:d1::a29f:c101", "2606:4700:d1::a29f:c301",
-            // IPv4 WARP terpantas Malaysia/Singapura
             "188.114.97.1", "188.114.97.2", "188.114.97.7",
             "188.114.99.7", "188.114.99.1", "188.114.99.2",
             "188.114.98.7", "188.114.98.1", "188.114.96.3",
@@ -603,14 +839,9 @@ object NetBoostProEngine {
             "162.159.195.1", "162.159.195.2"
         )
 
-        val directJob = async(Dispatchers.IO) {
-            pingStats("1.1.1.1")?.avgMs
-        }
-
         val targetIps = if (ipv4Only) candidates.filter { !it.contains(":") } else candidates
-        val jobs = targetIps.map { ip ->
-            async(Dispatchers.IO) { pingStats(ip) }
-        }
+        val directJob = async(Dispatchers.IO) { pingStats("1.1.1.1")?.avgMs }
+        val jobs = targetIps.map { ip -> async(Dispatchers.IO) { pingStats(ip) } }
 
         val directMs = directJob.await()
         val best = jobs.awaitAll()
