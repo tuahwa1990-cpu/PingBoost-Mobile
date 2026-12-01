@@ -181,9 +181,14 @@ PersistentKeepalive = 25"""
         } catch (_: Exception) {}
     }
 
-    fun tuneConfigForStability(rawConfig: String, isCellular: Boolean): String {
-        val targetMtu = if (isCellular) "1320" else "1380"
-        val targetKeepalive = if (isCellular) "15" else "25"
+    fun tuneConfigForStability(
+        rawConfig: String,
+        isCellular: Boolean,
+        customMtu: String? = null,
+        customKeepalive: String? = null
+    ): String {
+        val targetMtu = customMtu?.takeIf { it.isNotBlank() && it != "Auto" } ?: if (isCellular) "1320" else "1380"
+        val targetKeepalive = customKeepalive?.takeIf { it.isNotBlank() && it != "Auto" } ?: if (isCellular) "15" else "25"
         val lines = normalizeConfigText(rawConfig).lines().toMutableList()
         var hasMtu = false
         var hasKeepalive = false
