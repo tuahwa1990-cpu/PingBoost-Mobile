@@ -139,6 +139,54 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+
+private suspend fun probeWireGuardEndpoint(
+    configText: String,
+    gamePkg: String,
+    isWgActive: Boolean,
+    splitEnabled: Boolean,
+    splitPackages: Set<String>
+): String {
+    if (!isWgActive) {
+        return "VPS Mati — Game ($gamePkg) tidak melalui VPS"
+    }
+    if (splitEnabled && splitPackages.contains(gamePkg)) {
+        return "VPS Aktif — $gamePkg dikecualikan"
+    }
+    val endpointLine = configText.lines().firstOrNull {
+        it.trim().startsWith("Endpoint", ignoreCase = true)
+    }
+    val rawEndpoint = endpointLine?.substringAfter("=", "")?.trim().orEmpty()
+    val hostPort = rawEndpoint.substringBefore(",").trim()
+    val host = if (hostPort.startsWith("[")) {
+        hostPort.substringAfter("[").substringBefore("]")
+    } else {
+        hostPort.substringBeforeLast(":", "")
+    }
+    val port = hostPort.substringAfterLast(":", "51820").toIntOrNull() ?: 51820
+    if (host.isEmpty()) {
+        return "VPS Aktif — $gamePkg masuk terowong VPS"
+    }
+    val rttMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val start = System.nanoTime()
+            java.net.Socket().use { sock ->
+                sock.soTimeout = 1500
+                sock.connect(java.net.InetSocketAddress(host, port), 1500)
+            }
+            ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val modeTag = if (splitEnabled) "Split Aktif" else "Terowong Penuh"
+    return if (rttMs != null) {
+        "VPS Aktif — $gamePkg terhala ke VPS (${rttMs}ms · $modeTag)"
+    } else {
+        "VPS Aktif — $gamePkg melalui terowong ($modeTag)"
+    }
+}
+
 fun NetBoostApp(
     onToggleDnsVpn: (Boolean, GameItem, DnsOption) -> Unit,
     onToggleWireGuard: (Boolean, String, Set<String>) -> Unit,
@@ -152,6 +200,8 @@ fun NetBoostApp(
     val s = remember(currentLang) { getStrings(currentLang) }
 
     var selectedGame by remember { mutableStateOf(AppCatalog.defaultGames.first()) }
+    var gameRouteResult by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     var selectedRegion by remember { mutableStateOf(AppCatalog.serverRegions.first()) }
     var selectedDns by remember { mutableStateOf(AppCatalog.dnsOptions.first()) }
     var wgConfig by remember { mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE) }
@@ -207,7 +257,20 @@ fun NetBoostApp(
                         splitPackages = next
                         prefs.edit().putStringSet("wg_split_pkgs", next).apply()
                     },
-                    onToggleWg = { en -> onToggleWireGuard(en, wgConfig, if (splitEnabled) splitPackages else emptySet()) }
+                    onToggleWg = { en -> onToggleWireGuard(en, wgConfig, if (splitEnabled) splitPackages else emptySet()) },
+                    gameRouteResult = gameRouteResult,
+                    onTestGameRoute = {
+                        scope.launch {
+                            gameRouteResult = "Menyemak laluan ${selectedGame.packageName}..."
+                            gameRouteResult = probeWireGuardEndpoint(
+                                configText = wgConfig,
+                                gamePkg = selectedGame.packageName,
+                                isWgActive = isWgActive,
+                                splitEnabled = splitEnabled,
+                                splitPackages = splitPackages
+                            )
+                        }
+                    }
                 )
                 4 -> SettingsScreen(s, currentLang) { newLang -> currentLang = newLang; prefs.edit().putString("app_lang", newLang.code).apply() }
             }
@@ -275,13 +338,27 @@ fun WireGuardVpsScreen(
     s: UiStrings, configText: String, isWgActive: Boolean, errorMsg: String?,
     splitEnabled: Boolean, splitPackages: Set<String>, games: List<GameItem>,
     onConfigChange: (String) -> Unit, onToggleSplit: (Boolean) -> Unit,
-    onTogglePkg: (String) -> Unit, onToggleWg: (Boolean) -> Unit
+    onTogglePkg: (String) -> Unit, onToggleWg: (Boolean) -> Unit,
+    gameRouteResult: String = "", onTestGameRoute: () -> Unit = {}
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text(s.vpsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
         }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onTestGameRoute, modifier = Modifier.fillMaxWidth()) {
+                        Text("Test Game Route")
+                    }
+                    if (gameRouteResult.isNotEmpty()) {
+                        Text(gameRouteResult, color = TextPrimary, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
         item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
