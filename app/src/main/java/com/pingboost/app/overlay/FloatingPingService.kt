@@ -1,12 +1,20 @@
 package com.pingboost.app.overlay
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
+import android.telephony.CellSignalStrength
+import android.telephony.TelephonyManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -58,8 +66,8 @@ class FloatingPingService : Service() {
         val tv = TextView(this).apply {
             text = "⚡ -- ms"
             setTextColor(Color.parseColor("#00E676"))
-            textSize = 13f
-            setPadding(28, 14, 28, 14)
+            textSize = 12f
+            setPadding(26, 14, 26, 14)
             background = bg
         }
 
@@ -110,12 +118,56 @@ class FloatingPingService : Service() {
         }
     }
 
+    private fun readBatteryStats(): Pair<Int?, Float?> {
+        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return Pair(null, null)
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val pct = if (level >= 0 && scale > 0) (level * 100) / scale else null
+        val tempRaw = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+        val tempC = if (tempRaw != Int.MIN_VALUE && tempRaw > 0) tempRaw / 10f else null
+        return Pair(pct, tempC)
+    }
+
+    private fun readSignalLabel(): String {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return "Net"
+        val activeNet = cm.activeNetwork ?: return "NoNet"
+        val caps = cm.getNetworkCapabilities(activeNet) ?: return "Net"
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            val wifiMgr = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            val rssi = wifiMgr?.connectionInfo?.rssi
+            return if (rssi != null && rssi < 0) "WiFi ${rssi}dBm" else "WiFi"
+        }
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                val dbm = try {
+                    tm?.signalStrength?.cellSignalStrengths?.firstOrNull()?.dbm
+                } catch (_: SecurityException) {
+                    null
+                }
+                return if (dbm != null && dbm != CellSignalStrength.SIGNAL_STRENGTH_NONE_OR_UNKNOWN) {
+                    "4G/5G ${dbm}dBm"
+                } else {
+                    "4G/5G"
+                }
+            }
+            return "4G/5G"
+        }
+        return "Net"
+    }
+
     private fun startPingLoop(host: String, port: Int, tv: TextView) {
         pingJob?.cancel()
         val analyzer = PingAnalyzer()
         pingJob = serviceScope.launch {
             while (isActive) {
                 val stats = analyzer.measureServer(host, port)
+                val (batPct, tempC) = readBatteryStats()
+                val sigLabel = readSignalLabel()
+                val batStr = batPct?.let { "${it}%" } ?: "--%"
+                val tempStr = tempC?.let { String.format("%.1f°C", it) } ?: "--°C"
+
                 if (stats.isReachable) {
                     val color = when {
                         stats.pingMs <= 50 -> "#00E676"
@@ -123,10 +175,10 @@ class FloatingPingService : Service() {
                         else -> "#FF5252"
                     }
                     tv.setTextColor(Color.parseColor(color))
-                    tv.text = "⚡ ${stats.pingMs}ms | J:${stats.jitterMs}ms"
+                    tv.text = "⚡ ${stats.pingMs}ms J:${stats.jitterMs}ms | 🔋$batStr $tempStr | 📶$sigLabel"
                 } else {
                     tv.setTextColor(Color.parseColor("#FF5252"))
-                    tv.text = "⚡ Timeout"
+                    tv.text = "⚡ Timeout | 🔋$batStr $tempStr | 📶$sigLabel"
                 }
                 delay(2000L)
             }
