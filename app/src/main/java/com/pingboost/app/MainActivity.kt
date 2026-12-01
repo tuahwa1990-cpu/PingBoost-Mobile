@@ -210,6 +210,9 @@ fun NetBoostApp(
     var wgConfig by remember { mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE) }
     var splitEnabled by remember { mutableStateOf(prefs.getBoolean("wg_split_enabled", false)) }
     var autoReconnectEnabled by remember { mutableStateOf(prefs.getBoolean("wg_auto_reconnect", true)) }
+    var customPackages by remember {
+        mutableStateOf(prefs.getStringSet("wg_custom_pkgs", emptySet())?.toSet() ?: emptySet())
+    }
     var splitPackages by remember {
         mutableStateOf(prefs.getStringSet("wg_split_pkgs", setOf("com.mobile.legends")) ?: setOf("com.mobile.legends"))
     }
@@ -260,9 +263,20 @@ fun NetBoostApp(
                         prefs.edit().putBoolean("wg_auto_reconnect", en).apply()
                         onToggleAutoReconnect(en)
                     },
-                    splitEnabled = splitEnabled, splitPackages = splitPackages, games = AppCatalog.defaultGames,
+                    splitEnabled = splitEnabled, splitPackages = splitPackages, games = AppCatalog.defaultGames + customPackages.map { pkg -> GameItem(name = pkg.substringAfterLast('.').ifBlank { pkg }, packageName = pkg, genre = "Custom App", recommendedRegion = "SG") },
                     onConfigChange = { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() },
                     onToggleSplit = { en -> splitEnabled = en; prefs.edit().putBoolean("wg_split_enabled", en).apply() },
+                    onAddCustomPkg = { rawPkg ->
+                        val clean = rawPkg.trim()
+                        if (clean.contains(".")) {
+                            val updated = customPackages + clean
+                            customPackages = updated
+                            prefs.edit().putStringSet("wg_custom_pkgs", updated).apply()
+                            if (!splitPackages.contains(clean)) {
+                                onTogglePkg(clean)
+                            }
+                        }
+                    },
                     onTogglePkg = { pkg ->
                         val next = if (splitPackages.contains(pkg)) splitPackages - pkg else splitPackages + pkg
                         splitPackages = next
@@ -349,7 +363,8 @@ fun WireGuardVpsScreen(
     s: UiStrings, configText: String, isWgActive: Boolean, errorMsg: String?,
     splitEnabled: Boolean, splitPackages: Set<String>, games: List<GameItem>,
     onConfigChange: (String) -> Unit, onToggleSplit: (Boolean) -> Unit,
-    onTogglePkg: (String) -> Unit, onToggleWg: (Boolean) -> Unit,
+    onTogglePkg: (String) -> Unit,
+    onAddCustomPkg: (String) -> Unit = {}, onToggleWg: (Boolean) -> Unit,
     gameRouteResult: String = "", onTestGameRoute: () -> Unit = {},
     reconnectStatus: String? = null,
     autoReconnectEnabled: Boolean = true,
@@ -413,6 +428,31 @@ fun WireGuardVpsScreen(
                             Row(Modifier.fillMaxWidth().clickable { onTogglePkg(g.packageName) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = checked, onCheckedChange = { onTogglePkg(g.packageName) }, colors = CheckboxDefaults.colors(checkedColor = AccentRed))
                                 Text(g.name, color = TextPrimary, fontSize = 13.sp)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            var customPkgText by remember { mutableStateOf("") }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = customPkgText,
+                                    onValueChange = { customPkgText = it.trim() },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    placeholder = { Text("com.contoh.app", fontSize = 12.sp) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        if (customPkgText.isNotBlank()) {
+                                            onAddCustomPkg(customPkgText)
+                                            customPkgText = ""
+                                        }
+                                    }
+                                ) {
+                                    Text("+ App", fontSize = 12.sp)
+                                }
+                            }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(
