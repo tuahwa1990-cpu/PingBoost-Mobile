@@ -361,4 +361,54 @@ PersistentKeepalive = 25"""
             _wgError.value = e.message ?: e.javaClass.simpleName
         }
     }
+
+    fun extractEndpoints(configText: String): List<String> {
+        val rawLines = configText.lines()
+            .map { it.trim() }
+            .filter { it.startsWith("Endpoint", ignoreCase = true) }
+        val result = mutableListOf<String>()
+        for (line in rawLines) {
+            val rhs = line.substringAfter("=", "").trim()
+            if (rhs.isNotBlank()) {
+                rhs.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { ep ->
+                    if (!result.contains(ep)) result.add(ep)
+                }
+            }
+        }
+        return result
+    }
+
+    fun buildConfigWithEndpoint(baseConfig: String, chosenEndpoint: String): String {
+        val primaryEp = extractEndpoints(baseConfig).firstOrNull() ?: return baseConfig
+        val replaced = baseConfig.lines().joinToString("\n") { line ->
+            if (line.trim().startsWith("Endpoint", ignoreCase = true)) {
+                "Endpoint = $chosenEndpoint"
+            } else {
+                line
+            }
+        }
+        return if (replaced.contains(chosenEndpoint)) replaced else baseConfig.replace(primaryEp, chosenEndpoint)
+    }
+
+    suspend fun applyConfigWithFailover(rawConfig: String): Boolean {
+        val endpoints = extractEndpoints(rawConfig)
+        if (endpoints.size <= 1) return false
+        for ((index, ep) in endpoints.withIndex()) {
+            if (index == 0) continue
+            _reconnectStatus.value = "Failover ke pelayan sandaran ($ep)..."
+            try {
+                val candidate = buildConfigWithEndpoint(rawConfig, ep)
+                val parsed = Config.parse(BufferedReader(StringReader(candidate)))
+                val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
+                if (state == Tunnel.State.UP) {
+                    _lastAppliedConfig.value = candidate
+                    _isWgActive.value = true
+                    _reconnectStatus.value = "Aktif melalui endpoint sandaran: $ep"
+                    return true
+                }
+            } catch (_: Exception) {}
+        }
+        _reconnectStatus.value = "Semua endpoint sandaran gagal dihubungi"
+        return false
+    }
 }
