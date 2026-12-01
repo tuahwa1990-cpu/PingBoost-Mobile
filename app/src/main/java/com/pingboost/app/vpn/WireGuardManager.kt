@@ -41,6 +41,57 @@ PublicKey = MASUKKAN_SERVER_PUBLIC_KEY
 Endpoint = IP_VPS_ANDA:51820
 AllowedIPs = 0.0.0.0/0
 PersistentKeepalive = 25"""
+
+        private val KNOWN_KEYS = listOf(
+            "PrivateKey", "PublicKey", "PresharedKey",
+            "Address", "DNS", "MTU", "AllowedIPs",
+            "Endpoint", "PersistentKeepalive", "Table",
+            "FwMark", "SaveConfig", "IncludedApplications", "ExcludedApplications"
+        )
+
+        fun normalizeConfigText(rawConfig: String): String {
+            var text = rawConfig
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+
+            // Pastikan [Interface] dan [Peer] sentiasa berada pada baris tersendiri
+            text = text.replace(Regex("(?i)\\[\\s*interface\\s*\\]"), "\n[Interface]\n")
+            text = text.replace(Regex("(?i)\\[\\s*peer\\s*\\]"), "\n[Peer]\n")
+
+            // Pastikan setiap kunci WireGuard yang dikenali bermula pada baris baharu
+            for (key in KNOWN_KEYS) {
+                text = text.replace(
+                    Regex("(?i)(?:^|[\\n\\s]+)" + Regex.escape(key) + "\\s*="),
+                    "\n$key = "
+                )
+            }
+
+            // Cantumkan nilai yang terputus ke baris berikutnya jika baris itu bukan seksyen atau kunci baru
+            val keyStartRegex = Regex("(?i)^(" + KNOWN_KEYS.joinToString("|") + ")\\s*=")
+            val rawLines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val resultLines = mutableListOf<String>()
+
+            for (line in rawLines) {
+                val isSection = line.equals("[Interface]", ignoreCase = true) || line.equals("[Peer]", ignoreCase = true)
+                val isKeyLine = keyStartRegex.containsMatchIn(line)
+
+                if (isSection || isKeyLine) {
+                    resultLines.add(line)
+                } else if (resultLines.isNotEmpty()) {
+                    val lastIdx = resultLines.lastIndex
+                    val prev = resultLines[lastIdx]
+                    if (prev.equals("[Interface]", ignoreCase = true) || prev.equals("[Peer]", ignoreCase = true)) {
+                        resultLines.add(line)
+                    } else {
+                        resultLines[lastIdx] = "$prev$line".replace("= ", "= ").replace("  ", " ")
+                    }
+                } else {
+                    resultLines.add(line)
+                }
+            }
+
+            return resultLines.joinToString("\n").trim()
+        }
     }
 
     private fun isPackageInstalled(pkg: String): Boolean = try {
@@ -50,54 +101,24 @@ PersistentKeepalive = 25"""
         false
     }
 
-    private fun sanitizeRawLines(rawConfig: String): List<String> {
-        val keys = listOf(
-            "PrivateKey", "PublicKey", "PresharedKey",
-            "Address", "DNS", "MTU", "AllowedIPs",
-            "Endpoint", "PersistentKeepalive", "Table", "FwMark", "SaveConfig"
-        )
-        val rawLines = rawConfig.replace("\r\n", "\n").lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val merged = mutableListOf<String>()
-
-        for (line in rawLines) {
-            if (line.equals("[Interface]", ignoreCase = true) || line.equals("[Peer]", ignoreCase = true)) {
-                merged.add(line)
-                continue
-            }
-            val matchedKey = keys.firstOrNull { k ->
-                line.equals("$k =", ignoreCase = true) || line.equals(k, ignoreCase = true)
-            }
-            if (matchedKey != null) {
-                merged.add("$matchedKey =")
-                continue
-            }
-            val prevIdx = merged.lastIndex
-            if (prevIdx >= 0 && merged[prevIdx].endsWith("=")) {
-                merged[prevIdx] = "${merged[prevIdx]} $line"
-            } else {
-                merged.add(line)
-            }
-        }
-        return merged
-    }
-
     private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
-        val lines = sanitizeRawLines(rawConfig)
+        val normalizedLines = normalizeConfigText(rawConfig)
+            .lines()
             .filterNot { it.startsWith("IncludedApplications", ignoreCase = true) }
 
         val validPackages = includedPackages.filter { isPackageInstalled(it) }
-        if (validPackages.isEmpty()) return lines.joinToString("\n")
+        if (validPackages.isEmpty()) return normalizedLines.joinToString("\n")
 
-        val result = mutableListOf<String>()
-        var injected = false
-        for (line in lines) {
-            result.add(line)
-            if (!injected && line.equals("[Interface]", ignoreCase = true)) {
-                result.add("IncludedApplications = ${validPackages.joinToString(", ")}")
-                injected = true
+        val output = mutableListOf<String>()
+        var inserted = false
+        for (line in normalizedLines) {
+            output.add(line)
+            if (!inserted && line.equals("[Interface]", ignoreCase = true)) {
+                output.add("IncludedApplications = ${validPackages.joinToString(", ")}")
+                inserted = true
             }
         }
-        return result.joinToString("\n")
+        return output.joinToString("\n")
     }
 
     suspend fun connect(configText: String, includedPackages: Set<String> = emptySet()): Boolean = withContext(Dispatchers.IO) {
