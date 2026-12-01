@@ -12,7 +12,10 @@ object AppCatalog {
         GameItem("codm", "Call of Duty: Mobile", "com.garena.game.codm", "FPS", "Asia - Singapore"),
         GameItem("ff", "Free Fire", "com.dts.freefireth", "Battle Royale", "Asia - Kuala Lumpur"),
         GameItem("pubgm", "PUBG Mobile", "com.tencent.ig", "Battle Royale", "Asia - Singapore"),
-        GameItem("brawl", "Brawl Stars", "com.supercell.brawlstars", "Action", "World (Auto)")
+        GameItem("brawl", "Brawl Stars", "com.supercell.brawlstars", "Action", "World (Auto)"),
+    GameItem("Free Fire MAX", "com.dts.freefiremax"),
+    GameItem("Call of Duty Mobile", "com.activision.callofduty.shooter"),
+    GameItem("Honor of Kings", "com.levelinfinite.sgameGlobal")
     )
     val serverRegions = listOf(
         ServerRegion("world", "World (Auto Route)", "Global", "1.1.1.1", 443, true),
