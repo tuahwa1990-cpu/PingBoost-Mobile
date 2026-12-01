@@ -8,7 +8,13 @@ import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.BadConfigException
 import com.wireguard.config.Config
+import android.content.Intent
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -42,6 +48,12 @@ class WireGuardManager(context: Context) {
 
         private val _activeSplitSummary = MutableStateFlow("Penuh (Tiada Split)")
         val activeSplitSummary: StateFlow<String> = _activeSplitSummary
+
+        private val _desiredConnected = MutableStateFlow(false)
+        val desiredConnected: StateFlow<Boolean> = _desiredConnected
+
+        private val _reconnectStatus = MutableStateFlow<String?>(null)
+        val reconnectStatus: StateFlow<String?> = _reconnectStatus
 
         const val DEFAULT_TEMPLATE = """[Interface]
 PrivateKey = MASUKKAN_PRIVATE_KEY_ANDA
@@ -178,13 +190,81 @@ PersistentKeepalive = 25"""
         return output.joinToString("\n")
     }
 
+    private val monitorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var watchdogJob: Job? = null
+
+    private fun stopGameDnsServiceIfRunning() {
+        try {
+            val stopIntent = Intent(appContext, GameVpnService::class.java).apply {
+                action = GameVpnService.ACTION_STOP
+            }
+            appContext.startService(stopIntent)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun startWatchdog(intervalMs: Long = 15000L, maxRetries: Int = 3) {
+        if (watchdogJob?.isActive == true) return
+        watchdogJob = monitorScope.launch {
+            var retries = 0
+            while (true) {
+                delay(intervalMs)
+                val shouldStayUp = _desiredConnected.value
+                val currentlyUp = _isWgActive.value
+                val savedConfig = _lastAppliedConfig.value
+                if (shouldStayUp && !currentlyUp && savedConfig.isNotBlank()) {
+                    if (retries < maxRetries) {
+                        retries++
+                        _reconnectStatus.value = "Auto-reconnecting WG ($retries/$maxRetries)..."
+                        try {
+                            val config = Config.parse(BufferedReader(StringReader(savedConfig)))
+                            val state = backend.setState(tunnel, Tunnel.State.UP, config)
+                            val up = (state == Tunnel.State.UP)
+                            _isWgActive.value = up
+                            if (up) {
+                                _reconnectStatus.value = null
+                                retries = 0
+                            }
+                        } catch (_: Exception) {
+                        }
+                    } else {
+                        _reconnectStatus.value = "Auto-reconnect limit reached"
+                    }
+                } else if (currentlyUp) {
+                    retries = 0
+                    _reconnectStatus.value = null
+                }
+            }
+        }
+    }
+
+    fun stopWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+    }
+
+    fun disconnectSync() {
+        _desiredConnected.value = false
+        _reconnectStatus.value = null
+        stopWatchdog()
+        try {
+            backend.setState(tunnel, Tunnel.State.DOWN, null)
+        } catch (_: Exception) {
+        }
+        _isWgActive.value = false
+        _activeSplitSummary.value = "Nyahsambung"
+    }
+
     suspend fun connect(
         configText: String,
         includedPackages: Set<String> = emptySet(),
-        mode: SplitTunnelMode = SplitTunnelMode.INCLUDE_SELECTED
+        mode: SplitTunnelMode = SplitTunnelMode.INCLUDE_SELECTED,
+        autoReconnect: Boolean = true
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             _wgError.value = null
+            _reconnectStatus.value = null
+            stopGameDnsServiceIfRunning()
             try {
                 backend.setState(tunnel, Tunnel.State.DOWN, null)
             } catch (_: Exception) {
@@ -195,23 +275,35 @@ PersistentKeepalive = 25"""
             val state = backend.setState(tunnel, Tunnel.State.UP, config)
             val up = (state == Tunnel.State.UP)
             _isWgActive.value = up
+            _desiredConnected.value = up && autoReconnect
+            if (up && autoReconnect) {
+                startWatchdog()
+            } else if (!up) {
+                stopWatchdog()
+            }
             up
         } catch (e: BadConfigException) {
             _wgError.value = "BadConfig [${e.section.name}]: ${e.reason.name} (${e.text})"
             _isWgActive.value = false
+            _desiredConnected.value = false
             false
         } catch (e: BackendException) {
             _wgError.value = "BackendError: ${e.reason.name}"
             _isWgActive.value = false
+            _desiredConnected.value = false
             false
         } catch (e: Exception) {
             _wgError.value = "${e.javaClass.simpleName}: ${e.message ?: e.cause?.message ?: "Unknown error"}"
             _isWgActive.value = false
+            _desiredConnected.value = false
             false
         }
     }
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {
+        _desiredConnected.value = false
+        _reconnectStatus.value = null
+        stopWatchdog()
         try {
             backend.setState(tunnel, Tunnel.State.DOWN, null)
             _isWgActive.value = false

@@ -22,12 +22,24 @@ class GameVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopTunnel(); stopSelf(); return START_NOT_STICKY }
-            ACTION_START -> startTunnel(
-                intent.getStringExtra(EXTRA_PACKAGE),
-                intent.getStringExtra(EXTRA_DNS_PRIMARY) ?: "1.1.1.1",
-                intent.getStringExtra(EXTRA_DNS_SECONDARY) ?: "1.0.0.1"
-            )
+            ACTION_STOP -> {
+                stopTunnel()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_START -> {
+                if (WireGuardManager.isWgActive.value) {
+                    try {
+                        WireGuardManager(applicationContext).disconnectSync()
+                    } catch (_: Exception) {
+                    }
+                }
+                startTunnel(
+                    intent.getStringExtra(EXTRA_PACKAGE),
+                    intent.getStringExtra(EXTRA_DNS_PRIMARY) ?: "1.1.1.1",
+                    intent.getStringExtra(EXTRA_DNS_SECONDARY) ?: "1.0.0.1"
+                )
+            }
         }
         return START_STICKY
     }
