@@ -9,8 +9,16 @@ android {
         applicationId = "com.pingboost.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
+    }
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("netboost.keystore")
+            storePassword = "netboost123"
+            keyAlias = "netboost"
+            keyPassword = "netboost123"
+        }
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
