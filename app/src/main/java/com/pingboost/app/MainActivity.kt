@@ -213,6 +213,7 @@ fun NetBoostApp(
     val isWgActive by WireGuardManager.isWgActive.collectAsState()
     val isOverlayActive by FloatingPingService.isRunning.collectAsState()
     val wgError by WireGuardManager.wgError.collectAsState()
+    val reconnectStatus by WireGuardManager.reconnectStatus.collectAsState()
     val isAnyVpnActive = isDnsActive || isWgActive
 
     val analyzer = remember { PingAnalyzer() }
@@ -247,7 +248,7 @@ fun NetBoostApp(
                 1 -> RegionsScreen(s, AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
                 2 -> OptimizationScreen(s, selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, isOverlayActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) }, { onToggleOverlay(it, selectedRegion) })
                 3 -> WireGuardVpsScreen(
-                    s = s, configText = wgConfig, isWgActive = isWgActive, errorMsg = wgError,
+                    s = s, configText = wgConfig, isWgActive = isWgActive, errorMsg = wgError, reconnectStatus = reconnectStatus,
                     splitEnabled = splitEnabled, splitPackages = splitPackages, games = AppCatalog.defaultGames,
                     onConfigChange = { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() },
                     onToggleSplit = { en -> splitEnabled = en; prefs.edit().putBoolean("wg_split_enabled", en).apply() },
@@ -338,7 +339,8 @@ fun WireGuardVpsScreen(
     splitEnabled: Boolean, splitPackages: Set<String>, games: List<GameItem>,
     onConfigChange: (String) -> Unit, onToggleSplit: (Boolean) -> Unit,
     onTogglePkg: (String) -> Unit, onToggleWg: (Boolean) -> Unit,
-    gameRouteResult: String = "", onTestGameRoute: () -> Unit = {}
+    gameRouteResult: String = "", onTestGameRoute: () -> Unit = {},
+    reconnectStatus: String? = null
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -361,9 +363,12 @@ fun WireGuardVpsScreen(
         item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(s.wgStatus, color = TextMuted, fontSize = 12.sp)
                         Text(if (isWgActive) s.connected else s.disconnected, color = if (isWgActive) AccentGreen else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        if (!reconnectStatus.isNullOrBlank()) {
+                            Text(reconnectStatus, color = AccentGreen, fontSize = 12.sp)
+                        }
                     }
                     Button(onClick = { onToggleWg(!isWgActive) }, colors = ButtonDefaults.buttonColors(if (isWgActive) Color(0xFF2E141B) else AccentRed)) {
                         Text(if (isWgActive) s.disconnect else s.connectVps, color = Color.White, fontWeight = FontWeight.Bold)
