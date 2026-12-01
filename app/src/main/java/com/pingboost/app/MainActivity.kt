@@ -399,6 +399,59 @@ fun WireGuardVpsScreen(
                 }
             }
         }
+        item {
+            val appCtx = androidx.compose.ui.platform.LocalContext.current
+            val prefs = appCtx.getSharedPreferences("netboost_tuning", android.content.Context.MODE_PRIVATE)
+            var selectedMtu by remember { mutableStateOf(prefs.getString("mtu_mode", "Auto") ?: "Auto") }
+            var selectedKa by remember { mutableStateOf(prefs.getString("ka_mode", "Auto") ?: "Auto") }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "MTU & Keepalive Profile",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Aktif: MTU=$selectedMtu · KA=$selectedKa",
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Auto", "1280", "1320", "1380").forEach { m ->
+                            Button(onClick = {
+                                selectedMtu = m
+                                prefs.edit().putString("mtu_mode", m).apply()
+                            }) {
+                                Text(if (m == "Auto") "MTU Auto" else m, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Auto", "15", "25", "0").forEach { k ->
+                            Button(onClick = {
+                                selectedKa = k
+                                prefs.edit().putString("ka_mode", k).apply()
+                            }) {
+                                Text(
+                                    if (k == "Auto") "KA Auto" else if (k == "0") "KA Off" else "${k}s",
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
