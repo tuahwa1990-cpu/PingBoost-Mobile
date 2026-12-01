@@ -588,7 +588,7 @@ object NetBoostProEngine {
     // =========================================================================
     // ENJIN 4: DUAL-STACK IPv6 (PINTAS 464XLAT) + IPv4 AUTO-SCAN + ARBITRATOR
     // =========================================================================
-    suspend fun scanFastestWarpEndpoint(): WarpEndpointResult? = coroutineScope {
+    suspend fun scanFastestWarpEndpoint(ipv4Only: Boolean = false): WarpEndpointResult? = coroutineScope {
         val candidates = listOf(
             // Native IPv6 WARP (memintas terjemahan 464XLAT/CGNAT pada 4G+/5G Malaysia)
             "2606:4700:d0::a29f:c001", "2606:4700:d0::a29f:c002",
@@ -607,7 +607,8 @@ object NetBoostProEngine {
             pingStats("1.1.1.1")?.avgMs
         }
 
-        val jobs = candidates.map { ip ->
+        val targetIps = if (ipv4Only) candidates.filter { !it.contains(":") } else candidates
+        val jobs = targetIps.map { ip ->
             async(Dispatchers.IO) { pingStats(ip) }
         }
 
