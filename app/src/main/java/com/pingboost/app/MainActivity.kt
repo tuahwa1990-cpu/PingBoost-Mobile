@@ -138,8 +138,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable
-
 private suspend fun probeWireGuardEndpoint(
     configText: String,
     gamePkg: String,
@@ -187,6 +185,7 @@ private suspend fun probeWireGuardEndpoint(
     }
 }
 
+@Composable
 fun NetBoostApp(
     onToggleDnsVpn: (Boolean, GameItem, DnsOption) -> Unit,
     onToggleWireGuard: (Boolean, String, Set<String>) -> Unit,
