@@ -7,11 +7,11 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -51,25 +51,29 @@ data class BurstProbeResult(
     }
 }
 
-
 data class WarpEndpointResult(
     val ip: String,
     val port: Int,
     val avgMs: Double,
     val maxMs: Double,
-    val lossPct: Int
+    val lossPct: Int,
+    val directMs: Double? = null
 ) {
     fun toSummary(): String {
         val avgStr = String.format(Locale.US, "%.1f", avgMs)
         val maxStr = String.format(Locale.US, "%.1f", maxMs)
-        return "Terpantas: $ip:$port\nAvg ${avgStr}ms · Max ${maxStr}ms · Loss ${lossPct}%\n(Endpoint .conf dikemas kini automatik)"
+        val directInfo = if (directMs != null) {
+            val dStr = String.format(Locale.US, "%.1f", directMs)
+            "\nDirect 5G/4G: ${dStr}ms"
+        } else ""
+        return "Terpantas: $ip:$port\nAvg ${avgStr}ms · Max ${maxStr}ms · Loss ${lossPct}%$directInfo\n(Endpoint .conf dikemas kini automatik)"
     }
 }
 
 object NetBoostProEngine {
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // 1. State RRC-State Warmer (Mod Selamat Tanpa Sekatan DSCP/WG)
+    // 1. State RRC-State Warmer (Adaptive 5G cDRX Pacing 650ms)
     private var rrcJob: Job? = null
     private val rrcRunning = AtomicBoolean(false)
 
@@ -85,7 +89,7 @@ object NetBoostProEngine {
     private var wifiSocket: DatagramSocket? = null
     private var cellSocket: DatagramSocket? = null
 
-    // Pertanyaan DNS standard 33 bait (one.one.one.one) untuk memastikan modem 4G/5G kekal aktif
+    // Pertanyaan DNS standard 33 bait (one.one.one.one) untuk mengunci 5G cDRX / 4G RRC_CONNECTED
     private val safeDnsKeepWarm = byteArrayOf(
         0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x03, 0x6f, 0x6e, 0x65, 0x03, 0x6f, 0x6e, 0x65, 0x03, 0x6f, 0x6e, 0x65,
@@ -100,7 +104,7 @@ object NetBoostProEngine {
             val port = m.groupValues[2].toIntOrNull() ?: 2408
             if (host.isNotBlank()) return host to port
         }
-        return "162.159.192.1" to 2408
+        return "188.114.99.7" to 2408
     }
 
     fun isRrcWarmerActive(): Boolean = rrcRunning.get()
@@ -131,7 +135,6 @@ object NetBoostProEngine {
         val totalProbes = 12
         var mode = "UDP-Relay"
 
-        // Semak sama ada endpoint menyokong netboost-relay.go (NBPR)
         try {
             val addr = InetAddress.getByName(host)
             DatagramSocket().use { sock ->
@@ -159,7 +162,6 @@ object NetBoostProEngine {
             }
         } catch (_: Exception) {}
 
-        // Fallback 1: ICMP Burst ke endpoint (selamat, tidak mengganggu VPN)
         if (samples.isEmpty()) {
             mode = "ICMP-Burst"
             try {
@@ -175,7 +177,6 @@ object NetBoostProEngine {
             } catch (_: Exception) {}
         }
 
-        // Fallback 2: DNS UDP Burst ke 1.1.1.1:53 (jika ICMP disekat telco)
         if (samples.isEmpty()) {
             mode = "DNS-Burst"
             try {
@@ -196,7 +197,6 @@ object NetBoostProEngine {
             } catch (_: Exception) {}
         }
 
-        // Fallback 3: TCP Handshake Burst
         if (samples.isEmpty()) {
             mode = "TCP-Burst"
             for (i in 0 until 6) {
@@ -243,6 +243,7 @@ object NetBoostProEngine {
         val lossPct = (((expected - samples.size).coerceAtLeast(0)) * 100) / expected
 
         val grade = when {
+            lossPct == 0 && p99 < 25.0 && jitter < 4.0 -> "S+"
             lossPct == 0 && p99 < 45.0 && jitter < 6.0 -> "S"
             lossPct <= 5 && p99 < 75.0 && jitter < 12.0 -> "A"
             lossPct <= 10 && p99 < 120.0 -> "B"
@@ -284,7 +285,7 @@ object NetBoostProEngine {
     }
 
     // =========================================================================
-    // ENJIN 2: CELLULAR RRC-STATE WARMER SELAMAT (TANPA DSCP EF / TANPA GANGGU WG)
+    // ENJIN 2: ADAPTIVE 5G cDRX / 4G RRC-STATE WARMER (650ms PACING)
     // =========================================================================
     fun startRrcWarmer(configText: String) {
         stopRrcWarmer()
@@ -294,7 +295,7 @@ object NetBoostProEngine {
             try {
                 val dnsAddr = InetAddress.getByName("1.1.1.1")
                 sock = DatagramSocket().apply {
-                    soTimeout = 800
+                    soTimeout = 500
                 }
                 val recvBuf = ByteArray(128)
                 val sendPkt = DatagramPacket(safeDnsKeepWarm, safeDnsKeepWarm.size, dnsAddr, 53)
@@ -305,7 +306,7 @@ object NetBoostProEngine {
                             sock.receive(DatagramPacket(recvBuf, recvBuf.size))
                         } catch (_: SocketTimeoutException) {}
                     } catch (_: Exception) {}
-                    delay(2500L)
+                    delay(650L)
                 }
             } catch (_: Exception) {
             } finally {
@@ -340,7 +341,6 @@ object NetBoostProEngine {
             engineScope.launch(Dispatchers.Main) { onStatus(st) }
         }
 
-        // Guna registerNetworkCallback (PASIF) + NOT_VPN supaya TIDAK merampas laluan internet/VPN Android
         val wReq = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -391,7 +391,6 @@ object NetBoostProEngine {
         try { cm.registerNetworkCallback(cReq, cellCb!!) } catch (_: Exception) {}
         postStatus()
 
-        // Sahkan dahulu sama ada endpoint benar-benar menjalankan netboost-relay.go sebelum menghantar NBDP
         dualJob = engineScope.launch {
             val isRelay = checkRelaySupport(host, port)
             relayVerified.set(isRelay)
@@ -405,7 +404,6 @@ object NetBoostProEngine {
                     delay(1000L)
                 }
             } else {
-                // Tiada relay Go: kekal dalam Mod Pantau Selamat tanpa mengganggu internet/WireGuard
                 postStatus()
             }
         }
@@ -482,7 +480,7 @@ object NetBoostProEngine {
     }
 
     // =========================================================================
-    // ENJIN 4: AUTO-SCAN ENDPOINT WARP TERPANTAS (SERENTAK)
+    // ENJIN 4: AUTO-SCAN ENDPOINT WARP TERPANTAS + BANDINGAN DIRECT 5G/4G
     // =========================================================================
     suspend fun scanFastestWarpEndpoint(): WarpEndpointResult? = coroutineScope {
         val candidates = listOf(
@@ -493,47 +491,57 @@ object NetBoostProEngine {
             "162.159.192.1", "162.159.192.2", "162.159.193.1",
             "162.159.193.2", "162.159.195.1", "162.159.195.2"
         )
-        val jobs = candidates.map { ip ->
-            async(Dispatchers.IO) {
-                try {
-                    val proc = ProcessBuilder("/system/bin/ping", "-c", "3", "-i", "0.2", "-W", "1", ip)
-                        .redirectErrorStream(true)
-                        .start()
-                    val out = proc.inputStream.bufferedReader().use { it.readText() }
-                    proc.waitFor()
-                    val times = Regex("time=([0-9.]+)\\s*ms")
-                        .findAll(out)
-                        .mapNotNull { it.groupValues[1].toDoubleOrNull() }
-                        .toList()
-                    if (times.isEmpty()) {
-                        null
-                    } else {
-                        val loss = (((3 - times.size).coerceAtLeast(0)) * 100) / 3
-                        WarpEndpointResult(
-                            ip = ip,
-                            port = 2408,
-                            avgMs = times.average(),
-                            maxMs = times.maxOrNull() ?: times.average(),
-                            lossPct = loss
-                        )
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            }
+
+        val directJob = async(Dispatchers.IO) {
+            pingStats("1.1.1.1")?.avgMs
         }
-        jobs.awaitAll()
+
+        val jobs = candidates.map { ip ->
+            async(Dispatchers.IO) { pingStats(ip) }
+        }
+
+        val directMs = directJob.await()
+        val best = jobs.awaitAll()
             .filterNotNull()
-            .minWithOrNull(compareBy<WarpEndpointResult>({ it.lossPct }, { it.avgMs }, { it.maxMs }))
+            .minWithOrNull(compareBy<WarpEndpointResult>({ it.lossPct }, { it.maxMs }, { it.avgMs }))
+
+        best?.copy(directMs = directMs)
+    }
+
+    private fun pingStats(ip: String): WarpEndpointResult? {
+        return try {
+            val proc = ProcessBuilder("/system/bin/ping", "-c", "3", "-i", "0.2", "-W", "1", ip)
+                .redirectErrorStream(true)
+                .start()
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            proc.waitFor()
+            val times = Regex("""time=([0-9.]+)\s*ms""")
+                .findAll(out)
+                .mapNotNull { it.groupValues[1].toDoubleOrNull() }
+                .toList()
+            if (times.isEmpty()) {
+                null
+            } else {
+                val loss = (((3 - times.size).coerceAtLeast(0)) * 100) / 3
+                WarpEndpointResult(
+                    ip = ip,
+                    port = 2408,
+                    avgMs = times.average(),
+                    maxMs = times.maxOrNull() ?: times.average(),
+                    lossPct = loss
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun replaceEndpointInConfig(configText: String, newHost: String, newPort: Int = 2408): String {
-        val regex = Regex("(?im)^(\\s*Endpoint\\s*=\\s*)([^\\r\\n]+)")
+        val regex = Regex("""(?im)^(\s*Endpoint\s*=\s*)([^\r\n]+)""")
         return if (regex.containsMatchIn(configText)) {
-            regex.replace(configText, "$1$newHost:$newPort")
+            regex.replace(configText) { m -> "${m.groupValues[1]}$newHost:$newPort" }
         } else {
             configText.trimEnd() + "\nEndpoint = $newHost:$newPort\n"
         }
     }
-
 }
