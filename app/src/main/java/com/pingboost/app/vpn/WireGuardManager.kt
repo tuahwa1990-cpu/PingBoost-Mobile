@@ -53,7 +53,7 @@ PersistentKeepalive = 25"""
     private fun prepareConfig(rawConfig: String, includedPackages: Set<String>): String {
         val normalized = rawConfig
             .replace("\r\n", "\n")
-            .replace(Regex("(PrivateKey|PublicKey)\\s*=\\s*\\n\\s*"), "$1 = ")
+            .replace(Regex("(PrivateKey|PublicKey|PresharedKey|Address|DNS|MTU|AllowedIPs|Endpoint|PersistentKeepalive)\\s*=\\s*\\n\\s*"), "$1 = ").replace(Regex("\\s*(\\[(Interface|Peer)\\])\\s*"), "\n$1\n")
 
         val cleanedLines = normalized.lines()
             .map { it.trim() }
