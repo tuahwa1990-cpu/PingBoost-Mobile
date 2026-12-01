@@ -26,8 +26,35 @@ object AppUpdater {
     private const val API_URL = "https://api.github.com/repos/tuahwa1990-cpu/PingBoost-Mobile/releases/latest"
 
     fun getCurrentVersion(context: Context): String = try {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
-    } catch (_: Exception) { "1.0.0" }
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.PackageInfoFlags.of(0L)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }
+        (info.versionName ?: "1.0.0").removePrefix("v").trim()
+    } catch (_: Exception) {
+        "1.0.0"
+    }
+
+    private fun isNewerVersion(latest: String, current: String): Boolean {
+        val lParts = latest.removePrefix("v").trim().split(".", "-", "_").mapNotNull { it.toIntOrNull() }
+        val cParts = current.removePrefix("v").trim().split(".", "-", "_").mapNotNull { it.toIntOrNull() }
+        if (lParts.isEmpty() || cParts.isEmpty()) {
+            return latest.removePrefix("v").trim() != current.removePrefix("v").trim()
+        }
+        val maxLen = maxOf(lParts.size, cParts.size)
+        for (i in 0 until maxLen) {
+            val lVal = lParts.getOrElse(i) { 0 }
+            val cVal = cParts.getOrElse(i) { 0 }
+            if (lVal > cVal) return true
+            if (lVal < cVal) return false
+        }
+        return false
+    }
 
     suspend fun checkLatestRelease(context: Context): UpdateInfo = withContext(Dispatchers.IO) {
         val current = getCurrentVersion(context)
@@ -35,15 +62,20 @@ object AppUpdater {
             val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/vnd.github+json")
-                connectTimeout = 8000
-                readTimeout = 8000
+                setRequestProperty("User-Agent", "NetBoost-Updater/$current")
+                connectTimeout = 10000
+                readTimeout = 10000
             }
-            if (conn.responseCode != 200) {
-                return@withContext UpdateInfo(current, "", false, "HTTP ${conn.responseCode}", notesForVersion(current))
+            val code = conn.responseCode
+            if (code != HttpURLConnection.HTTP_OK) {
+                conn.disconnect()
+                return@withContext UpdateInfo(current, "", false, "HTTP $code", notesForVersion(current))
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+
             val json = JSONObject(body)
-            val tag = json.optString("tag_name", "").removePrefix("v")
+            val tag = json.optString("tag_name", "").removePrefix("v").trim()
             val notes = json.optString("body", "").trim().ifBlank { notesForVersion(tag) }
             val assets = json.optJSONArray("assets")
             var apkUrl = ""
@@ -51,13 +83,14 @@ object AppUpdater {
                 for (i in 0 until assets.length()) {
                     val item = assets.getJSONObject(i)
                     val name = item.optString("name", "")
-                    if (name.endsWith(".apk")) {
-                        apkUrl = item.optString("browser_download_url", "")
+                    val url = item.optString("browser_download_url", "")
+                    if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                        apkUrl = url
                         break
                     }
                 }
             }
-            val hasNew = tag.isNotBlank() && tag != current && apkUrl.isNotBlank()
+            val hasNew = tag.isNotBlank() && apkUrl.isNotBlank() && isNewerVersion(tag, current)
             UpdateInfo(tag.ifBlank { current }, apkUrl, hasNew, null, notes)
         } catch (e: Exception) {
             UpdateInfo(current, "", false, e.message ?: "Gagal menyemak kemaskini", notesForVersion(current))
@@ -69,60 +102,99 @@ object AppUpdater {
         downloadUrl: String,
         onProgress: (Int) -> Unit
     ): String? = withContext(Dispatchers.IO) {
+        if (downloadUrl.isBlank()) {
+            return@withContext "URL muat turun APK kosong"
+        }
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                withContext(Dispatchers.Main) {
+                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+                return@withContext "Benarkan 'Install unknown apps' untuk NetBoost, kemudian tekan Download & Install semula."
+            }
+
             val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
                 instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "NetBoost-Updater/${getCurrentVersion(context)}")
                 connectTimeout = 15000
                 readTimeout = 30000
             }
+            val code = conn.responseCode
+            if (code != HttpURLConnection.HTTP_OK) {
+                conn.disconnect()
+                return@withContext "Gagal memuat turun APK (HTTP $code)"
+            }
+
             val total = conn.contentLength.coerceAtLeast(1)
-            val apkFile = File(context.cacheDir, "NetBoost-update.apk")
+            val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val apkFile = File(updateDir, "NetBoost-update.apk")
+            var downloaded = 0L
+
             conn.inputStream.use { input ->
                 FileOutputStream(apkFile).use { output ->
                     val buffer = ByteArray(8192)
                     var read: Int
-                    var downloaded = 0L
                     while (input.read(buffer).also { read = it } != -1) {
                         output.write(buffer, 0, read)
                         downloaded += read
-                        onProgress(((downloaded * 100) / total).toInt().coerceIn(0, 100))
+                        val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                        withContext(Dispatchers.Main) { onProgress(pct) }
                     }
+                    output.flush()
                 }
             }
+            conn.disconnect()
+
+            if (!apkFile.exists() || apkFile.length() < 1024L) {
+                return@withContext "Fail APK yang dimuat turun tidak sah atau kosong"
+            }
+
             withContext(Dispatchers.Main) {
+                onProgress(100)
                 installApk(context, apkFile)
             }
             null
         } catch (e: Exception) {
-            e.message ?: "Gagal memuat turun APK"
+            e.message ?: "Gagal memuat turun atau memasang APK"
         }
     }
 
     private fun installApk(context: Context, apkFile: File) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            return
+        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+        } else {
+            Uri.fromFile(apkFile)
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
     }
 
-    fun notesForVersion(version: String): String = when (version.removePrefix("v")) {
-        "1.3.30" -> "• Baiki ralat kompilasi UI & paparkan butang pilihan MTU / Keepalive pada tab VPS/WG\n• Kemas kini nota perubahan v1.3.30"
-        "1.3.29" -> "• Papar kad butang pilihan MTU & Keepalive secara terus pada tab VPS/WG\n• Terapkan nilai MTU & Keepalive pilihan pengguna semasa sambungan aktif"
-        "1.3.28" -> "• Tambah Smart Bypass apabila laluan langsung lebih pantas daripada endpoint terowong\n• Pilihan profil MTU & Keepalive manual pada tab VPS/WG untuk Wi-Fi & Data"
-        "1.3.27" -> "• Ukur RTT Test Game Route menggunakan UDP probe pantas ke endpoint WireGuard\n• Tambah rekod metrik sesi sambungan & nota kemaskini v1.3.27"
-        "1.3.26" -> "• Wi-Fi Low-Latency Lock untuk mengurangkan ping spike semasa gaming\n• Auto-MTU & Smart Keepalive dinamik mengikut rangkaian Wi-Fi / Data"
-        "1.3.25" -> "• Multi-server failover automatik untuk endpoint WireGuard sandaran\n• Rekod status gagal alih & nota kemaskini v1.3.25 dalam ruangan update"
-        "1.3.24" -> "• Tukar rangkaian pantas (Wi-Fi <-> Data) via NetworkCallback\n• Paparan nota perubahan (Apa yang diupdate) pada ruangan update"
+    fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.31" -> "• Kemas kini dalam aplikasi lebih stabil dengan semakan versi, User-Agent, & FileProvider
+• Kad MTU & Keepalive kemas sebaris pada tab VPS/WG"
+        "1.3.30" -> "• Baiki ralat kompilasi UI & paparkan butang pilihan MTU / Keepalive pada tab VPS/WG
+• Kemas kini nota perubahan v1.3.30"
+        "1.3.29" -> "• Papar kad butang pilihan MTU & Keepalive secara terus pada tab VPS/WG
+• Terapkan nilai MTU & Keepalive pilihan pengguna semasa sambungan aktif"
+        "1.3.28" -> "• Tambah Smart Bypass apabila laluan langsung lebih pantas daripada endpoint terowong
+• Pilihan profil MTU & Keepalive manual pada tab VPS/WG untuk Wi-Fi & Data"
+        "1.3.27" -> "• Ukur RTT Test Game Route menggunakan UDP probe pantas ke endpoint WireGuard
+• Tambah rekod metrik sesi sambungan & nota kemaskini v1.3.27"
+        "1.3.26" -> "• Wi-Fi Low-Latency Lock untuk mengurangkan ping spike semasa gaming
+• Auto-MTU & Smart Keepalive dinamik mengikut rangkaian Wi-Fi / Data"
+        "1.3.25" -> "• Multi-server failover automatik untuk endpoint WireGuard sandaran
+• Rekod status gagal alih & nota kemaskini v1.3.25 dalam ruangan update"
+        "1.3.24" -> "• Tukar rangkaian pantas (Wi-Fi <-> Data) via NetworkCallback
+• Paparan nota perubahan (Apa yang diupdate) pada ruangan update"
         "1.3.23" -> "• Katalog permainan diperluaskan & sokongan aplikasi tersuai (+ App) dalam Split Tunneling"
         "1.3.22" -> "• Statistik bateri (%), suhu (°C), dan isyarat Wi-Fi / 4G-5G pada Floating Overlay"
         else -> "• Kemas kini kestabilan dan prestasi NetBoost."
