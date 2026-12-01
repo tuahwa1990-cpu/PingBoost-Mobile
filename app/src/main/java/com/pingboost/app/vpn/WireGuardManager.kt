@@ -32,6 +32,9 @@ class WireGuardManager(context: Context) {
         private val _wgError = MutableStateFlow<String?>(null)
         val wgError: StateFlow<String?> = _wgError
 
+        private val _lastAppliedConfig = MutableStateFlow("")
+        val lastAppliedConfig: StateFlow<String> = _lastAppliedConfig
+
         const val DEFAULT_TEMPLATE = """[Interface]
 PrivateKey = MASUKKAN_PRIVATE_KEY_ANDA
 Address = 10.66.66.2/32
@@ -159,6 +162,7 @@ PersistentKeepalive = 25"""
             } catch (_: Exception) {
             }
             val finalConfig = prepareConfig(configText, includedPackages)
+            _lastAppliedConfig.value = finalConfig
             val config = Config.parse(BufferedReader(StringReader(finalConfig)))
             val state = backend.setState(tunnel, Tunnel.State.UP, config)
             val up = (state == Tunnel.State.UP)
