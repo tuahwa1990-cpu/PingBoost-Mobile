@@ -42,13 +42,13 @@ import com.pingboost.app.vpn.WireGuardManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val BgDark = Color(0xFF0D0A0B)
-private val CardDark = Color(0xFF1A1215)
-private val CardBorder = Color(0xFF331C22)
-private val AccentRed = Color(0xFFE51937)
+private val BgDark = Color(0x00000000)
+private val CardDark = Color(0xB8141034)
+private val CardBorder = Color(0xB8141034)
+private val AccentRed = Color(0xFFFF1E8A)
 private val AccentGreen = Color(0xFF00E676)
-private val TextPrimary = Color(0xFFF5F5F5)
-private val TextMuted = Color(0xFFA08C91)
+private val TextPrimary = Color(0xFFFF1E8A)
+private val TextMuted = Color(0xFFD0C4F0)
 
 class MainActivity : ComponentActivity() {
     private lateinit var wgManager: WireGuardManager
@@ -214,7 +214,7 @@ fun NetBoostApp(
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
 
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(3) }
     var currentLang by remember { mutableStateOf(AppLang.fromCode(prefs.getString("app_lang", "ms"))) }
     val s = remember(currentLang) { getStrings(currentLang) }
 
@@ -253,18 +253,18 @@ fun NetBoostApp(
     }
 
     Scaffold(
-        containerColor = BgDark,
+        containerColor = Color.Transparent,
         bottomBar = {
-            NavigationBar(containerColor = CardDark) {
+            NavigationBar(containerColor = Color(0xEB100A26)) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text(s.tabHome, fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text(s.tabRegions, fontSize = 10.sp) }, colors = navColors())
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text("Utama (VPS/WG)", fontSize = 8.sp, maxLines = 1, softWrap = false) }, colors = navColors())
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text(s.tabMonitor, fontSize = 10.sp) }, colors = navColors())
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text(s.tabVps, fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text(s.tabSettings, fontSize = 10.sp) }, colors = navColors())
             }
         }
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).background(Brush.verticalGradient(listOf(Color(0xFF240B12), BgDark)))) {
+        Box(Modifier.fillMaxSize().padding(pad)) {
             when (tab) {
                 0 -> HomeScreen(s, AppCatalog.defaultGames, selectedGame, isAnyVpnActive, isWgActive, ping, { g -> selectedGame = g; onToggleDnsVpn(true, g, selectedDns); tab = 2 }, { onToggleDnsVpn(false, selectedGame, selectedDns); onToggleWireGuard(false, wgConfig, emptySet()) })
                 1 -> RegionsScreen(s, AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
@@ -318,7 +318,7 @@ fun NetBoostApp(
     }
 }
 
-@Composable private fun navColors() = NavigationBarItemDefaults.colors(selectedIconColor = AccentRed, selectedTextColor = AccentRed, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted, indicatorColor = Color(0xFF2E141B))
+@Composable private fun navColors() = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF00E5FF), selectedTextColor = Color(0xFF00E5FF), unselectedIconColor = Color(0xFFAFA2D4), unselectedTextColor = Color(0xFFAFA2D4), indicatorColor = Color(0x557C3AED))
 
 @Composable
 fun HomeScreen(s: UiStrings, games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boolean, isWgMode: Boolean, ping: Long, onOptimize: (GameItem) -> Unit, onStop: () -> Unit) {
@@ -390,10 +390,13 @@ fun WireGuardVpsScreen(
             Text(s.vpsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
         }
-        item {
+        item { com.pingboost.app.ui.CyberBoostHeroCard() }
+                item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onTestGameRoute, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onTestGameRoute, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00B8D4), contentColor = Color(0xFFFFFFFF))
+                    ) {
                         Text("Test Game Route")
                     }
                     if (gameRouteResult.isNotEmpty()) {
@@ -649,6 +652,8 @@ fun WireGuardVpsScreen(
                         },
                         enabled = !burstLoading,
                         modifier = Modifier.fillMaxWidth()
+                    ,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB300), contentColor = Color(0xFF060814))
                     ) {
                         Text(
                             if (burstLoading) "Menguji P99 & MTU..." else "Burst-Train P99 + Auto-MTU",
