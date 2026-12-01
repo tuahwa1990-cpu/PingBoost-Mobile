@@ -66,7 +66,7 @@ data class WarpEndpointResult(
             val dStr = String.format(Locale.US, "%.1f", directMs)
             "\nDirect 5G/4G: ${dStr}ms"
         } else ""
-        return "Terpantas: $ip:$port\nAvg ${avgStr}ms · Max ${maxStr}ms · Loss ${lossPct}%$directInfo\n(Endpoint .conf dikemas kini automatik)"
+        return "Terpantas: $ip:$port\nAvg ${avgStr}ms · Max ${maxStr}ms · Loss ${lossPct}%$directInfo"
     }
 }
 
@@ -104,6 +104,24 @@ object NetBoostProEngine {
             }
         }
         return "188.114.99.7" to 2408
+    }
+
+    fun replaceEndpoint(configText: String, newHost: String, newPort: Int = 2408): String {
+        var replaced = false
+        val out = configText.lines().map { ln ->
+            val t = ln.trim()
+            if (t.startsWith("Endpoint", ignoreCase = true) && t.contains("=")) {
+                replaced = true
+                "Endpoint = " + newHost + ":" + newPort
+            } else {
+                ln
+            }
+        }
+        return if (replaced) {
+            out.joinToString("\n")
+        } else {
+            configText.trimEnd() + "\nEndpoint = " + newHost + ":" + newPort + "\n"
+        }
     }
 
     fun isRrcWarmerActive(): Boolean = rrcRunning.get()

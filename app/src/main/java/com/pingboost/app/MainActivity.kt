@@ -526,14 +526,10 @@ fun WireGuardVpsScreen(
                                     scanSummary = "Mengimbas 18 Endpoint WARP terpantas..."
                                     val best = com.pingboost.app.net.NetBoostProEngine.scanFastestWarpEndpoint()
                                     if (best != null) {
-                                        configText = configText.lines().joinToString("\n") { ln ->
-                                            if (ln.trim().startsWith("Endpoint", ignoreCase = true) && ln.contains("=")) {
-                                                "Endpoint = ${best.ip}:${best.port}"
-                                            } else {
-                                                ln
-                                            }
-                                        }
-                                        scanSummary = best.toSummary()
+                                        val updated = com.pingboost.app.net.NetBoostProEngine.replaceEndpoint(configText, best.ip, best.port)
+                                        val clipMgr = proCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        clipMgr?.setPrimaryClip(android.content.ClipData.newPlainText("WARP Config", updated))
+                                        scanSummary = best.toSummary() + "\n(Konfigurasi baharu disalin — tampal ke kotak .conf)"
                                     } else {
                                         scanSummary = "Gagal mengimbas Endpoint WARP. Semak sambungan internet."
                                     }
