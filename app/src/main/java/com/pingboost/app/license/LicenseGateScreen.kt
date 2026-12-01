@@ -42,17 +42,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pingboost.app.ui.CyberLiveBackdrop
+import com.pingboost.app.ui.CyberLivePulseRibbon
 import com.pingboost.app.ui.CyberSpectrumLine
 import com.pingboost.app.ui.MiniCyberEqualizer
 import com.pingboost.app.ui.rememberLiveBoostSnapshot
 
-private val CardGlass = Color(0xCC16102B)
+private val CardGlass = Color(0xCC161032)
 private val AccentCyanUi = Color(0xFF00E5FF)
 private val AccentGreenUi = Color(0xFF00E676)
 private val AccentPurpleUi = Color(0xFF8B5CF6)
 private val AccentPinkUi = Color(0xFFFF1E8A)
 private val AccentRedUi = Color(0xFFFF5252)
-private val TextMutedUi = Color(0xFFCBBEE6)
+private val TextMutedUi = Color(0xFFD2C7EE)
 
 @Composable
 fun LicenseGateWrapper(content: @Composable () -> Unit) {
@@ -67,7 +68,7 @@ fun LicenseGateWrapper(content: @Composable () -> Unit) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Latar belakang aurora warna-warni bergerak pada SEMUA panel aplikasi
+        // Latar aurora bergerak warna-warni di belakang SEMUA tab
         CyberLiveBackdrop(boostActive = liveSnap.anyEngineActive)
 
         if (!status.isValid) {
@@ -83,9 +84,9 @@ fun LicenseGateWrapper(content: @Composable () -> Unit) {
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color(0xE6140D2B),
-                                    Color(0xE61E113A),
-                                    Color(0xE60E1B33)
+                                    Color(0xEB150C33),
+                                    Color(0xEB231144),
+                                    Color(0xEB0E1E3B)
                                 )
                             )
                         )
@@ -114,6 +115,7 @@ fun LicenseGateWrapper(content: @Composable () -> Unit) {
                     )
                 }
                 CyberSpectrumLine(active = liveSnap.anyEngineActive)
+                CyberLivePulseRibbon(snap = liveSnap)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -344,7 +346,7 @@ private fun LicenseManageOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xF0150F2B), RoundedCornerShape(18.dp))
+                .background(Color(0xF0150F32), RoundedCornerShape(18.dp))
                 .border(1.5.dp, cyberBorder, RoundedCornerShape(18.dp))
                 .clickable(enabled = false) {}
                 .padding(16.dp)
