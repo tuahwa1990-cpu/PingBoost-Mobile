@@ -84,6 +84,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onToggleOverlay = { enable, region ->
                     toggleFloatingOverlay(enable, region)
+                },
+                onToggleAutoReconnect = { enabled ->
+                    wgManager.setAutoReconnectEnabled(enabled)
                 }
             )
         }
@@ -189,7 +192,8 @@ private suspend fun probeWireGuardEndpoint(
 fun NetBoostApp(
     onToggleDnsVpn: (Boolean, GameItem, DnsOption) -> Unit,
     onToggleWireGuard: (Boolean, String, Set<String>) -> Unit,
-    onToggleOverlay: (Boolean, ServerRegion) -> Unit
+    onToggleOverlay: (Boolean, ServerRegion) -> Unit,
+    onToggleAutoReconnect: (Boolean) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
@@ -254,7 +258,7 @@ fun NetBoostApp(
                     onToggleAutoReconnect = { en ->
                         autoReconnectEnabled = en
                         prefs.edit().putBoolean("wg_auto_reconnect", en).apply()
-                        wgManager.setAutoReconnectEnabled(en)
+                        onToggleAutoReconnect(en)
                     },
                     splitEnabled = splitEnabled, splitPackages = splitPackages, games = AppCatalog.defaultGames,
                     onConfigChange = { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() },
