@@ -209,7 +209,7 @@ fun NetBoostApp(
     onToggleAutoReconnect: (Boolean) -> Unit = {}
 ) {
     val ctx = LocalContext.current
-    val prefs = remember { androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { ctx.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
 
     var tab by remember { mutableIntStateOf(0) }
     var currentLang by remember { mutableStateOf(AppLang.fromCode(prefs.getString("app_lang", "ms"))) }
@@ -322,58 +322,72 @@ fun HomeScreen(s: UiStrings, games: List<GameItem>, selectedGame: GameItem, isVp
     val ctx = LocalContext.current
     val ram = remember(ctx) { getMemoryUsage(ctx) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("Auto", "15", "25", "0").forEach { k ->
-                                Button(onClick = {
-                                    selectedKa = k
-                                    prefs.edit().putString("ka_mode", k).apply()
-                                }) {
-                                    Text(if (k == "Auto") "KA Auto" else if (k == "0") "KA Off" else "${k}s", fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
+        item {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row { Text("NET", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("BOOST", color = AccentRed, fontWeight = FontWeight.Black, fontSize = 22.sp) }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(if (isVpnActive) Color(0xFF103320) else Color(0xFF2B181D)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    val label = when { isWgMode -> "VPS WG • ${ping}ms"; isVpnActive -> "DNS BOOST • ${ping}ms"; else -> s.standby }
+                    Text(label, color = if (isVpnActive) AccentGreen else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
-
-                        item {
-                val appCtx = androidx.compose.ui.platform.LocalContext.current
-                val prefs = appCtx.getSharedPreferences("netboost_tuning", android.content.Context.MODE_PRIVATE)
-                var selectedMtu by remember { mutableStateOf(prefs.getString("mtu_mode", "Auto") ?: "Auto") }
-                var selectedKa by remember { mutableStateOf(prefs.getString("ka_mode", "Auto") ?: "Auto") }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CardDark),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("MTU & Keepalive Profile", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("Aktif: MTU=$selectedMtu · KA=$selectedKa", color = TextMuted, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("Auto", "1280", "1320", "1380").forEach { m ->
-                                Button(onClick = {
-                                    selectedMtu = m
-                                    prefs.edit().putString("mtu_mode", m).apply()
-                                }) {
-                                    Text(if (m == "Auto") "MTU Auto" else m, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("Auto", "15", "25", "0").forEach { k ->
-                                Button(onClick = {
-                                    selectedKa = k
-                                    prefs.edit().putString("ka_mode", k).apply()
-                                }) {
-                                    Text(if (k == "Auto") "KA Auto" else if (k == "0") "KA Off" else "${k}s", fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
+        }
+        if (isVpnActive) {
             item {
+                Card(colors = CardDefaults.cardColors(Color(0xFF261016)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentRed, RoundedCornerShape(16.dp))) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isWgMode) s.activeWg else s.activeDns, color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (isWgMode) s.fullTunnel else selectedGame.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        Button(onClick = onStop, colors = ButtonDefaults.buttonColors(AccentRed)) { Text(s.stop, color = Color.White) }
+                    }
+                }
+            }
+        }
+        item { Text(s.myGames, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        items(games) { g ->
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(14.dp))) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2E141B)), contentAlignment = Alignment.Center) { Icon(Icons.Default.SportsEsports, null, tint = AccentRed) }
+                        Spacer(Modifier.width(12.dp))
+                        Column { Text(g.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text("${g.recommendedRegion} • ${g.genre}", color = TextMuted, fontSize = 12.sp) }
+                    }
+                    Button(onClick = { onOptimize(g) }, colors = ButtonDefaults.buttonColors(AccentRed), shape = RoundedCornerShape(50)) { Text(s.optimize, color = Color.White, fontSize = 12.sp) }
+                }
+            }
+        }
+        item {
+            Text(s.deviceMonitor, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatCard(s.ramMemory, ram, Icons.Default.Memory, Modifier.weight(1f))
+                StatCard(s.livePing, if (ping > 0) "${ping} ms" else s.measuring, Icons.Default.Wifi, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun WireGuardVpsScreen(
+    s: UiStrings, configText: String, isWgActive: Boolean, errorMsg: String?,
+    splitEnabled: Boolean, splitPackages: Set<String>, games: List<GameItem>,
+    onConfigChange: (String) -> Unit, onToggleSplit: (Boolean) -> Unit,
+    onTogglePkg: (String) -> Unit,
+    onAddCustomPkg: (String) -> Unit = {}, onToggleWg: (Boolean) -> Unit,
+    gameRouteResult: String = "", onTestGameRoute: () -> Unit = {},
+    reconnectStatus: String? = null,
+    autoReconnectEnabled: Boolean = true,
+    onToggleAutoReconnect: (Boolean) -> Unit = {}
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text(s.vpsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
+        }
+        item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onTestGameRoute, modifier = Modifier.fillMaxWidth()) {
