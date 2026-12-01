@@ -208,6 +208,38 @@ PersistentKeepalive = 25"""
         return lines.joinToString("\n")
     }
 
+
+    fun shouldBypassTunnelForFastDirect(endpointHost: String): Boolean {
+        if (endpointHost.isBlank()) return false
+        return try {
+            val directRtt = measureQuickTcpOrUdpMs("1.1.1.1", 53, 350)
+            val tunnelRtt = measureQuickTcpOrUdpMs(endpointHost, 51820, 450)
+            if (directRtt != null && tunnelRtt != null) {
+                (tunnelRtt - directRtt) >= 25L && directRtt <= 35L
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun measureQuickTcpOrUdpMs(host: String, port: Int, timeoutMs: Int): Long? {
+        return try {
+            val addr = java.net.InetAddress.getByName(host)
+            val start = System.nanoTime()
+            java.net.DatagramSocket().use { sock ->
+                sock.soTimeout = timeoutMs
+                sock.connect(addr, port)
+                val pkt = byteArrayOf(0x04, 0x00, 0x00, 0x00)
+                sock.send(java.net.DatagramPacket(pkt, pkt.size, addr, port))
+            }
+            ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun prepareConfig(
         rawConfig: String,
         targetPackages: Set<String>,
