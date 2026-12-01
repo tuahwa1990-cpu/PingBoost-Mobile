@@ -3,8 +3,11 @@ package com.pingboost.app
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.pingboost.app.model.*
 import com.pingboost.app.network.PingAnalyzer
+import com.pingboost.app.overlay.FloatingPingService
 import com.pingboost.app.util.*
 import com.pingboost.app.vpn.GameVpnService
 import com.pingboost.app.vpn.WireGuardManager
@@ -61,8 +65,11 @@ class MainActivity : ComponentActivity() {
                 onToggleDnsVpn = { enable, game, dns ->
                     if (enable) startDnsVpn(game, dns) else stopDnsVpn()
                 },
-                onToggleWireGuard = { enable, configText ->
-                    if (enable) startWireGuard(configText) else stopWireGuard()
+                onToggleWireGuard = { enable, configText, splitPkgs ->
+                    if (enable) startWireGuard(configText, splitPkgs) else stopWireGuard()
+                },
+                onToggleOverlay = { enable, region ->
+                    toggleFloatingOverlay(enable, region)
                 }
             )
         }
@@ -70,12 +77,7 @@ class MainActivity : ComponentActivity() {
 
     private fun runWithVpnPermission(action: () -> Unit) {
         val prep = VpnService.prepare(this)
-        if (prep != null) {
-            pendingStartAction = action
-            vpnLauncher.launch(prep)
-        } else {
-            action()
-        }
+        if (prep != null) { pendingStartAction = action; vpnLauncher.launch(prep) } else action()
     }
 
     private fun startDnsVpn(game: GameItem, dns: DnsOption) {
@@ -94,22 +96,39 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, GameVpnService::class.java).apply { action = GameVpnService.ACTION_STOP })
     }
 
-    private fun startWireGuard(configText: String) {
+    private fun startWireGuard(configText: String, splitPkgs: Set<String>) {
         runWithVpnPermission {
             stopDnsVpn()
-            lifecycleScope.launch { wgManager.connect(configText) }
+            lifecycleScope.launch { wgManager.connect(configText, splitPkgs) }
         }
     }
 
     private fun stopWireGuard() {
         lifecycleScope.launch { wgManager.disconnect() }
     }
+
+    private fun toggleFloatingOverlay(enable: Boolean, region: ServerRegion) {
+        if (!enable) {
+            startService(Intent(this, FloatingPingService::class.java).apply { action = FloatingPingService.ACTION_STOP })
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        startService(Intent(this, FloatingPingService::class.java).apply {
+            action = FloatingPingService.ACTION_START
+            putExtra(FloatingPingService.EXTRA_HOST, region.host)
+            putExtra(FloatingPingService.EXTRA_PORT, region.port)
+        })
+    }
 }
 
 @Composable
 fun NetBoostApp(
     onToggleDnsVpn: (Boolean, GameItem, DnsOption) -> Unit,
-    onToggleWireGuard: (Boolean, String) -> Unit
+    onToggleWireGuard: (Boolean, String, Set<String>) -> Unit,
+    onToggleOverlay: (Boolean, ServerRegion) -> Unit
 ) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
@@ -121,12 +140,15 @@ fun NetBoostApp(
     var selectedGame by remember { mutableStateOf(AppCatalog.defaultGames.first()) }
     var selectedRegion by remember { mutableStateOf(AppCatalog.serverRegions.first()) }
     var selectedDns by remember { mutableStateOf(AppCatalog.dnsOptions.first()) }
-    var wgConfig by remember {
-        mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE)
+    var wgConfig by remember { mutableStateOf(prefs.getString("wg_config", WireGuardManager.DEFAULT_TEMPLATE) ?: WireGuardManager.DEFAULT_TEMPLATE) }
+    var splitEnabled by remember { mutableStateOf(prefs.getBoolean("wg_split_enabled", false)) }
+    var splitPackages by remember {
+        mutableStateOf(prefs.getStringSet("wg_split_pkgs", setOf("com.mobile.legends")) ?: setOf("com.mobile.legends"))
     }
 
     val isDnsActive by GameVpnService.isRunning.collectAsState()
     val isWgActive by WireGuardManager.isWgActive.collectAsState()
+    val isOverlayActive by FloatingPingService.isRunning.collectAsState()
     val wgError by WireGuardManager.wgError.collectAsState()
     val isAnyVpnActive = isDnsActive || isWgActive
 
@@ -158,14 +180,22 @@ fun NetBoostApp(
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).background(Brush.verticalGradient(listOf(Color(0xFF240B12), BgDark)))) {
             when (tab) {
-                0 -> HomeScreen(s, AppCatalog.defaultGames, selectedGame, isAnyVpnActive, isWgActive, ping, { g -> selectedGame = g; onToggleDnsVpn(true, g, selectedDns); tab = 2 }, { onToggleDnsVpn(false, selectedGame, selectedDns); onToggleWireGuard(false, wgConfig) })
+                0 -> HomeScreen(s, AppCatalog.defaultGames, selectedGame, isAnyVpnActive, isWgActive, ping, { g -> selectedGame = g; onToggleDnsVpn(true, g, selectedDns); tab = 2 }, { onToggleDnsVpn(false, selectedGame, selectedDns); onToggleWireGuard(false, wgConfig, emptySet()) })
                 1 -> RegionsScreen(s, AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
-                2 -> OptimizationScreen(s, selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) })
-                3 -> WireGuardVpsScreen(s, wgConfig, isWgActive, wgError, { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() }, { onToggleWireGuard(it, wgConfig) })
-                4 -> SettingsScreen(s, currentLang) { newLang ->
-                    currentLang = newLang
-                    prefs.edit().putString("app_lang", newLang.code).apply()
-                }
+                2 -> OptimizationScreen(s, selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, isOverlayActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) }, { onToggleOverlay(it, selectedRegion) })
+                3 -> WireGuardVpsScreen(
+                    s = s, configText = wgConfig, isWgActive = isWgActive, errorMsg = wgError,
+                    splitEnabled = splitEnabled, splitPackages = splitPackages, games = AppCatalog.defaultGames,
+                    onConfigChange = { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() },
+                    onToggleSplit = { en -> splitEnabled = en; prefs.edit().putBoolean("wg_split_enabled", en).apply() },
+                    onTogglePkg = { pkg ->
+                        val next = if (splitPackages.contains(pkg)) splitPackages - pkg else splitPackages + pkg
+                        splitPackages = next
+                        prefs.edit().putStringSet("wg_split_pkgs", next).apply()
+                    },
+                    onToggleWg = { en -> onToggleWireGuard(en, wgConfig, if (splitEnabled) splitPackages else emptySet()) }
+                )
+                4 -> SettingsScreen(s, currentLang) { newLang -> currentLang = newLang; prefs.edit().putString("app_lang", newLang.code).apply() }
             }
         }
     }
@@ -183,11 +213,7 @@ fun HomeScreen(s: UiStrings, games: List<GameItem>, selectedGame: GameItem, isVp
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row { Text("NET", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("BOOST", color = AccentRed, fontWeight = FontWeight.Black, fontSize = 22.sp) }
                 Box(Modifier.clip(RoundedCornerShape(50)).background(if (isVpnActive) Color(0xFF103320) else Color(0xFF2B181D)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    val label = when {
-                        isWgMode -> "VPS WG • ${ping}ms"
-                        isVpnActive -> "DNS BOOST • ${ping}ms"
-                        else -> s.standby
-                    }
+                    val label = when { isWgMode -> "VPS WG • ${ping}ms"; isVpnActive -> "DNS BOOST • ${ping}ms"; else -> s.standby }
                     Text(label, color = if (isVpnActive) AccentGreen else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -231,104 +257,12 @@ fun HomeScreen(s: UiStrings, games: List<GameItem>, selectedGame: GameItem, isVp
 }
 
 @Composable
-fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val currentVer = remember(ctx) { AppUpdater.getCurrentVersion(ctx) }
-    var isChecking by remember { mutableStateOf(false) }
-    var isDownloading by remember { mutableStateOf(false) }
-    var progress by remember { mutableIntStateOf(0) }
-    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-    var statusText by remember { mutableStateOf<String?>(null) }
-
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { Text(s.settingsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-
-        item {
-            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text(s.updateTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("${s.currentVersion}: v$currentVer", color = TextMuted, fontSize = 12.sp)
-                        }
-                        Icon(Icons.Default.SystemUpdate, null, tint = AccentRed)
-                    }
-
-                    if (statusText != null) {
-                        Text(statusText!!, color = if (updateInfo?.hasUpdate == true) AccentGreen else TextMuted, fontSize = 13.sp)
-                    }
-
-                    if (isDownloading) {
-                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AccentRed, trackColor = CardBorder)
-                        Text("${s.downloading} $progress%", color = TextPrimary, fontSize = 12.sp)
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    isChecking = true
-                                    statusText = s.checking
-                                    val info = AppUpdater.checkLatestRelease(ctx)
-                                    updateInfo = info
-                                    statusText = when {
-                                        info.error != null -> "Ralat: ${info.error}"
-                                        info.hasUpdate -> "${s.updateFound} v${info.latestVersion}"
-                                        else -> s.upToDate
-                                    }
-                                    isChecking = false
-                                }
-                            },
-                            enabled = !isChecking && !isDownloading,
-                            colors = ButtonDefaults.buttonColors(AccentRed)
-                        ) {
-                            Text(if (isChecking) s.checking else s.checkUpdate, color = Color.White)
-                        }
-
-                        if (updateInfo?.hasUpdate == true && !isDownloading) {
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        isDownloading = true
-                                        progress = 0
-                                        val err = AppUpdater.downloadAndInstall(ctx, updateInfo!!.downloadUrl) { p -> progress = p }
-                                        if (err != null) statusText = "Ralat: $err"
-                                        isDownloading = false
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(AccentGreen)
-                            ) {
-                                Text(s.downloadInstall, color = Color.Black, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item { Text(s.languageLabel, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-
-        items(AppLang.entries) { lang ->
-            val sel = lang == currentLang
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (sel) Color(0xFF2B1218) else CardDark)
-                    .border(1.dp, if (sel) AccentRed else CardBorder, RoundedCornerShape(12.dp))
-                    .clickable { onSelectLang(lang) }
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(lang.label, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                if (sel) Icon(Icons.Default.CheckCircle, null, tint = AccentRed)
-            }
-        }
-    }
-}
-
-@Composable
-fun WireGuardVpsScreen(s: UiStrings, configText: String, isWgActive: Boolean, errorMsg: String?, onConfigChange: (String) -> Unit, onToggleWg: (Boolean) -> Unit) {
+fun WireGuardVpsScreen(
+    s: UiStrings, configText: String, isWgActive: Boolean, errorMsg: String?,
+    splitEnabled: Boolean, splitPackages: Set<String>, games: List<GameItem>,
+    onConfigChange: (String) -> Unit, onToggleSplit: (Boolean) -> Unit,
+    onTogglePkg: (String) -> Unit, onToggleWg: (Boolean) -> Unit
+) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text(s.vpsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -355,15 +289,111 @@ fun WireGuardVpsScreen(s: UiStrings, configText: String, isWgActive: Boolean, er
             }
         }
         item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.splitTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(s.splitDesc, color = TextMuted, fontSize = 12.sp)
+                        }
+                        Switch(checked = splitEnabled, onCheckedChange = onToggleSplit, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentRed))
+                    }
+                    if (splitEnabled) {
+                        HorizontalDivider(color = CardBorder)
+                        games.forEach { g ->
+                            val checked = splitPackages.contains(g.packageName)
+                            Row(Modifier.fillMaxWidth().clickable { onTogglePkg(g.packageName) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = checked, onCheckedChange = { onTogglePkg(g.packageName) }, colors = CheckboxDefaults.colors(checkedColor = AccentRed))
+                                Text(g.name, color = TextPrimary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
             Text(s.wgConfigLabel, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
-                value = configText,
-                onValueChange = onConfigChange,
-                modifier = Modifier.fillMaxWidth().height(260.dp),
+                value = configText, onValueChange = onConfigChange,
+                modifier = Modifier.fillMaxWidth().height(240.dp),
                 textStyle = LocalTextStyle.current.copy(color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AccentRed, unfocusedBorderColor = CardBorder, focusedContainerColor = Color(0xFF120B0D), unfocusedContainerColor = Color(0xFF120B0D))
             )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVer = remember(ctx) { AppUpdater.getCurrentVersion(ctx) }
+    var isChecking by remember { mutableStateOf(false) }
+    var isDownloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(0) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Text(s.settingsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text(s.updateTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("${s.currentVersion}: v$currentVer", color = TextMuted, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Default.SystemUpdate, null, tint = AccentRed)
+                    }
+                    if (statusText != null) Text(statusText!!, color = if (updateInfo?.hasUpdate == true) AccentGreen else TextMuted, fontSize = 13.sp)
+                    if (isDownloading) {
+                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AccentRed, trackColor = CardBorder)
+                        Text("${s.downloading} $progress%", color = TextPrimary, fontSize = 12.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    isChecking = true; statusText = s.checking
+                                    val info = AppUpdater.checkLatestRelease(ctx)
+                                    updateInfo = info
+                                    statusText = when { info.error != null -> "Ralat: ${info.error}"; info.hasUpdate -> "${s.updateFound} v${info.latestVersion}"; else -> s.upToDate }
+                                    isChecking = false
+                                }
+                            },
+                            enabled = !isChecking && !isDownloading, colors = ButtonDefaults.buttonColors(AccentRed)
+                        ) { Text(if (isChecking) s.checking else s.checkUpdate, color = Color.White) }
+                        if (updateInfo?.hasUpdate == true && !isDownloading) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        isDownloading = true; progress = 0
+                                        val err = AppUpdater.downloadAndInstall(ctx, updateInfo!!.downloadUrl) { p -> progress = p }
+                                        if (err != null) statusText = "Ralat: $err"
+                                        isDownloading = false
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(AccentGreen)
+                            ) { Text(s.downloadInstall, color = Color.Black, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+        }
+        item { Text(s.languageLabel, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        items(AppLang.entries) { lang ->
+            val sel = lang == currentLang
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (sel) Color(0xFF2B1218) else CardDark)
+                    .border(1.dp, if (sel) AccentRed else CardBorder, RoundedCornerShape(12.dp)).clickable { onSelectLang(lang) }.padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(lang.label, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                if (sel) Icon(Icons.Default.CheckCircle, null, tint = AccentRed)
+            }
         }
     }
 }
@@ -395,7 +425,11 @@ fun RegionsScreen(s: UiStrings, regions: List<ServerRegion>, selected: ServerReg
 }
 
 @Composable
-fun OptimizationScreen(s: UiStrings, game: GameItem, region: ServerRegion, dns: DnsOption, dnsList: List<DnsOption>, active: Boolean, ping: Long, jitter: Long, history: List<Long>, onDns: (DnsOption) -> Unit, onToggle: (Boolean) -> Unit) {
+fun OptimizationScreen(
+    s: UiStrings, game: GameItem, region: ServerRegion, dns: DnsOption, dnsList: List<DnsOption>,
+    active: Boolean, overlayActive: Boolean, ping: Long, jitter: Long, history: List<Long>,
+    onDns: (DnsOption) -> Unit, onToggle: (Boolean) -> Unit, onToggleOverlay: (Boolean) -> Unit
+) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Text(s.optTitle, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
         item {
@@ -410,6 +444,17 @@ fun OptimizationScreen(s: UiStrings, game: GameItem, region: ServerRegion, dns: 
                         Text("DNS: ${dns.name} (${dns.primary})", color = TextPrimary, fontSize = 12.sp)
                         Text("MTU: 1400", color = TextMuted, fontSize = 12.sp)
                     }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.overlayTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(s.overlayDesc, color = TextMuted, fontSize = 12.sp)
+                    }
+                    Switch(checked = overlayActive, onCheckedChange = onToggleOverlay, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentRed))
                 }
             }
         }

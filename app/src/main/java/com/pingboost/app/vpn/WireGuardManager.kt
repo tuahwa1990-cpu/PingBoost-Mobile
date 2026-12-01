@@ -40,10 +40,28 @@ AllowedIPs = 0.0.0.0/0
 PersistentKeepalive = 25"""
     }
 
-    suspend fun connect(configText: String): Boolean = withContext(Dispatchers.IO) {
+    private fun applySplitTunneling(rawConfig: String, includedPackages: Set<String>): String {
+        val cleanedLines = rawConfig.lines().filterNot {
+            it.trim().startsWith("IncludedApplications", ignoreCase = true)
+        }
+        if (includedPackages.isEmpty()) return cleanedLines.joinToString("\n")
+        val result = mutableListOf<String>()
+        var injected = false
+        for (line in cleanedLines) {
+            result.add(line)
+            if (!injected && line.trim().equals("[Interface]", ignoreCase = true)) {
+                result.add("IncludedApplications = ${includedPackages.joinToString(", ")}")
+                injected = true
+            }
+        }
+        return result.joinToString("\n")
+    }
+
+    suspend fun connect(configText: String, includedPackages: Set<String> = emptySet()): Boolean = withContext(Dispatchers.IO) {
         try {
             _wgError.value = null
-            val config = Config.parse(BufferedReader(StringReader(configText.trim())))
+            val finalConfig = applySplitTunneling(configText.trim(), includedPackages)
+            val config = Config.parse(BufferedReader(StringReader(finalConfig)))
             val state = backend.setState(tunnel, Tunnel.State.UP, config)
             val up = (state == Tunnel.State.UP)
             _isWgActive.value = up
