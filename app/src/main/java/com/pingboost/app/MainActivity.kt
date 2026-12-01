@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.pingboost.app.model.*
 import com.pingboost.app.network.PingAnalyzer
+import com.pingboost.app.util.*
 import com.pingboost.app.vpn.GameVpnService
 import com.pingboost.app.vpn.WireGuardManager
 import kotlinx.coroutines.delay
@@ -114,6 +115,9 @@ fun NetBoostApp(
     val prefs = remember { ctx.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
 
     var tab by remember { mutableIntStateOf(0) }
+    var currentLang by remember { mutableStateOf(AppLang.fromCode(prefs.getString("app_lang", "ms"))) }
+    val s = remember(currentLang) { getStrings(currentLang) }
+
     var selectedGame by remember { mutableStateOf(AppCatalog.defaultGames.first()) }
     var selectedRegion by remember { mutableStateOf(AppCatalog.serverRegions.first()) }
     var selectedDns by remember { mutableStateOf(AppCatalog.dnsOptions.first()) }
@@ -134,8 +138,8 @@ fun NetBoostApp(
     LaunchedEffect(selectedRegion, isAnyVpnActive) {
         analyzer.reset()
         while (true) {
-            val s = analyzer.measureServer(selectedRegion.host, selectedRegion.port)
-            if (s.isReachable) { ping = s.pingMs; jitter = s.jitterMs; history = (history + s.pingMs).takeLast(20) }
+            val st = analyzer.measureServer(selectedRegion.host, selectedRegion.port)
+            if (st.isReachable) { ping = st.pingMs; jitter = st.jitterMs; history = (history + st.pingMs).takeLast(20) }
             delay(2000L)
         }
     }
@@ -144,36 +148,24 @@ fun NetBoostApp(
         containerColor = BgDark,
         bottomBar = {
             NavigationBar(containerColor = CardDark) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") }, colors = navColors())
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text("Regions") }, colors = navColors())
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text("Monitor") }, colors = navColors())
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text("VPS/WG") }, colors = navColors())
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text(s.tabHome, fontSize = 10.sp) }, colors = navColors())
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text(s.tabRegions, fontSize = 10.sp) }, colors = navColors())
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text(s.tabMonitor, fontSize = 10.sp) }, colors = navColors())
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text(s.tabVps, fontSize = 10.sp) }, colors = navColors())
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text(s.tabSettings, fontSize = 10.sp) }, colors = navColors())
             }
         }
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).background(Brush.verticalGradient(listOf(Color(0xFF240B12), BgDark)))) {
             when (tab) {
-                0 -> HomeScreen(
-                    games = AppCatalog.defaultGames,
-                    selectedGame = selectedGame,
-                    isVpnActive = isAnyVpnActive,
-                    isWgMode = isWgActive,
-                    ping = ping,
-                    onOptimize = { g -> selectedGame = g; onToggleDnsVpn(true, g, selectedDns); tab = 2 },
-                    onStop = { onToggleDnsVpn(false, selectedGame, selectedDns); onToggleWireGuard(false, wgConfig) }
-                )
-                1 -> RegionsScreen(AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
-                2 -> OptimizationScreen(selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) })
-                3 -> WireGuardVpsScreen(
-                    configText = wgConfig,
-                    isWgActive = isWgActive,
-                    errorMsg = wgError,
-                    onConfigChange = { newText ->
-                        wgConfig = newText
-                        prefs.edit().putString("wg_config", newText).apply()
-                    },
-                    onToggleWg = { enable -> onToggleWireGuard(enable, wgConfig) }
-                )
+                0 -> HomeScreen(s, AppCatalog.defaultGames, selectedGame, isAnyVpnActive, isWgActive, ping, { g -> selectedGame = g; onToggleDnsVpn(true, g, selectedDns); tab = 2 }, { onToggleDnsVpn(false, selectedGame, selectedDns); onToggleWireGuard(false, wgConfig) })
+                1 -> RegionsScreen(s, AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
+                2 -> OptimizationScreen(s, selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) })
+                3 -> WireGuardVpsScreen(s, wgConfig, isWgActive, wgError, { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() }, { onToggleWireGuard(it, wgConfig) })
+                4 -> SettingsScreen(s, currentLang) { newLang ->
+                    currentLang = newLang
+                    prefs.edit().putString("app_lang", newLang.code).apply()
+                }
             }
         }
     }
@@ -182,7 +174,7 @@ fun NetBoostApp(
 @Composable private fun navColors() = NavigationBarItemDefaults.colors(selectedIconColor = AccentRed, selectedTextColor = AccentRed, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted, indicatorColor = Color(0xFF2E141B))
 
 @Composable
-fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boolean, isWgMode: Boolean, ping: Long, onOptimize: (GameItem) -> Unit, onStop: () -> Unit) {
+fun HomeScreen(s: UiStrings, games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boolean, isWgMode: Boolean, ping: Long, onOptimize: (GameItem) -> Unit, onStop: () -> Unit) {
     val ctx = LocalContext.current
     val ram = remember(ctx) { getMemoryUsage(ctx) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -194,7 +186,7 @@ fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boole
                     val label = when {
                         isWgMode -> "VPS WG • ${ping}ms"
                         isVpnActive -> "DNS BOOST • ${ping}ms"
-                        else -> "STANDBY"
+                        else -> s.standby
                     }
                     Text(label, color = if (isVpnActive) AccentGreen else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
@@ -205,15 +197,15 @@ fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boole
                 Card(colors = CardDefaults.cardColors(Color(0xFF261016)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentRed, RoundedCornerShape(16.dp))) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (isWgMode) "Active WireGuard VPS" else "Active DNS Route", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(if (isWgMode) "Full Tunnel Routing" else selectedGame.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(if (isWgMode) s.activeWg else s.activeDns, color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (isWgMode) s.fullTunnel else selectedGame.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         }
-                        Button(onClick = onStop, colors = ButtonDefaults.buttonColors(AccentRed)) { Text("Stop", color = Color.White) }
+                        Button(onClick = onStop, colors = ButtonDefaults.buttonColors(AccentRed)) { Text(s.stop, color = Color.White) }
                     }
                 }
             }
         }
-        item { Text("My Games", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        item { Text(s.myGames, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         items(games) { g ->
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(14.dp))) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -222,16 +214,16 @@ fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boole
                         Spacer(Modifier.width(12.dp))
                         Column { Text(g.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text("${g.recommendedRegion} • ${g.genre}", color = TextMuted, fontSize = 12.sp) }
                     }
-                    Button(onClick = { onOptimize(g) }, colors = ButtonDefaults.buttonColors(AccentRed), shape = RoundedCornerShape(50)) { Text("Optimize", color = Color.White, fontSize = 12.sp) }
+                    Button(onClick = { onOptimize(g) }, colors = ButtonDefaults.buttonColors(AccentRed), shape = RoundedCornerShape(50)) { Text(s.optimize, color = Color.White, fontSize = 12.sp) }
                 }
             }
         }
         item {
-            Text("Device Monitor", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(s.deviceMonitor, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard("RAM Memory", ram, Icons.Default.Memory, Modifier.weight(1f))
-                StatCard("Live Ping", if (ping > 0) "${ping} ms" else "Measuring...", Icons.Default.Wifi, Modifier.weight(1f))
+                StatCard(s.ramMemory, ram, Icons.Default.Memory, Modifier.weight(1f))
+                StatCard(s.livePing, if (ping > 0) "${ping} ms" else s.measuring, Icons.Default.Wifi, Modifier.weight(1f))
             }
             Spacer(Modifier.height(20.dp))
         }
@@ -239,30 +231,118 @@ fun HomeScreen(games: List<GameItem>, selectedGame: GameItem, isVpnActive: Boole
 }
 
 @Composable
-fun WireGuardVpsScreen(
-    configText: String,
-    isWgActive: Boolean,
-    errorMsg: String?,
-    onConfigChange: (String) -> Unit,
-    onToggleWg: (Boolean) -> Unit
-) {
+fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVer = remember(ctx) { AppUpdater.getCurrentVersion(ctx) }
+    var isChecking by remember { mutableStateOf(false) }
+    var isDownloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(0) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Text(s.settingsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text(s.updateTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("${s.currentVersion}: v$currentVer", color = TextMuted, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Default.SystemUpdate, null, tint = AccentRed)
+                    }
+
+                    if (statusText != null) {
+                        Text(statusText!!, color = if (updateInfo?.hasUpdate == true) AccentGreen else TextMuted, fontSize = 13.sp)
+                    }
+
+                    if (isDownloading) {
+                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AccentRed, trackColor = CardBorder)
+                        Text("${s.downloading} $progress%", color = TextPrimary, fontSize = 12.sp)
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    isChecking = true
+                                    statusText = s.checking
+                                    val info = AppUpdater.checkLatestRelease(ctx)
+                                    updateInfo = info
+                                    statusText = when {
+                                        info.error != null -> "Ralat: ${info.error}"
+                                        info.hasUpdate -> "${s.updateFound} v${info.latestVersion}"
+                                        else -> s.upToDate
+                                    }
+                                    isChecking = false
+                                }
+                            },
+                            enabled = !isChecking && !isDownloading,
+                            colors = ButtonDefaults.buttonColors(AccentRed)
+                        ) {
+                            Text(if (isChecking) s.checking else s.checkUpdate, color = Color.White)
+                        }
+
+                        if (updateInfo?.hasUpdate == true && !isDownloading) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        isDownloading = true
+                                        progress = 0
+                                        val err = AppUpdater.downloadAndInstall(ctx, updateInfo!!.downloadUrl) { p -> progress = p }
+                                        if (err != null) statusText = "Ralat: $err"
+                                        isDownloading = false
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(AccentGreen)
+                            ) {
+                                Text(s.downloadInstall, color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Text(s.languageLabel, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+
+        items(AppLang.entries) { lang ->
+            val sel = lang == currentLang
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (sel) Color(0xFF2B1218) else CardDark)
+                    .border(1.dp, if (sel) AccentRed else CardBorder, RoundedCornerShape(12.dp))
+                    .clickable { onSelectLang(lang) }
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(lang.label, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                if (sel) Icon(Icons.Default.CheckCircle, null, tint = AccentRed)
+            }
+        }
+    }
+}
+
+@Composable
+fun WireGuardVpsScreen(s: UiStrings, configText: String, isWgActive: Boolean, errorMsg: String?, onConfigChange: (String) -> Unit, onToggleWg: (Boolean) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Text("VPS WireGuard Tunnel", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Tampal konfigurasi .conf WireGuard daripada pelayan VPS anda untuk penghalaan trafik penuh.", color = TextMuted, fontSize = 13.sp)
+            Text(s.vpsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
         }
         item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
-                        Text("Status WireGuard", color = TextMuted, fontSize = 12.sp)
-                        Text(if (isWgActive) "CONNECTED (VPS)" else "DISCONNECTED", color = if (isWgActive) AccentGreen else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(s.wgStatus, color = TextMuted, fontSize = 12.sp)
+                        Text(if (isWgActive) s.connected else s.disconnected, color = if (isWgActive) AccentGreen else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
-                    Button(
-                        onClick = { onToggleWg(!isWgActive) },
-                        colors = ButtonDefaults.buttonColors(if (isWgActive) Color(0xFF2E141B) else AccentRed)
-                    ) {
-                        Text(if (isWgActive) "Disconnect" else "Connect VPS", color = Color.White, fontWeight = FontWeight.Bold)
+                    Button(onClick = { onToggleWg(!isWgActive) }, colors = ButtonDefaults.buttonColors(if (isWgActive) Color(0xFF2E141B) else AccentRed)) {
+                        Text(if (isWgActive) s.disconnect else s.connectVps, color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -270,24 +350,19 @@ fun WireGuardVpsScreen(
         if (!errorMsg.isNullOrBlank()) {
             item {
                 Card(colors = CardDefaults.cardColors(Color(0xFF3B1219)), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text("Ralat: $errorMsg", color = Color(0xFFFF8A80), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    Text("Error: $errorMsg", color = Color(0xFFFF8A80), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                 }
             }
         }
         item {
-            Text("Konfigurasi WireGuard (.conf)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(s.wgConfigLabel, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = configText,
                 onValueChange = onConfigChange,
                 modifier = Modifier.fillMaxWidth().height(260.dp),
                 textStyle = LocalTextStyle.current.copy(color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AccentRed,
-                    unfocusedBorderColor = CardBorder,
-                    focusedContainerColor = Color(0xFF120B0D),
-                    unfocusedContainerColor = Color(0xFF120B0D)
-                )
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AccentRed, unfocusedBorderColor = CardBorder, focusedContainerColor = Color(0xFF120B0D), unfocusedContainerColor = Color(0xFF120B0D))
             )
         }
     }
@@ -304,9 +379,9 @@ fun StatCard(title: String, value: String, icon: ImageVector, modifier: Modifier
 }
 
 @Composable
-fun RegionsScreen(regions: List<ServerRegion>, selected: ServerRegion, onSelect: (ServerRegion) -> Unit) {
+fun RegionsScreen(s: UiStrings, regions: List<ServerRegion>, selected: ServerRegion, onSelect: (ServerRegion) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Game Regions", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        item { Text(s.gameRegions, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
         items(regions) { r ->
             val isSel = r.id == selected.id
             Card(colors = CardDefaults.cardColors(if (isSel) Color(0xFF2B1218) else CardDark), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().border(if (isSel) 1.5.dp else 1.dp, if (isSel) AccentRed else CardBorder, RoundedCornerShape(14.dp)).clickable { onSelect(r) }) {
@@ -320,9 +395,9 @@ fun RegionsScreen(regions: List<ServerRegion>, selected: ServerRegion, onSelect:
 }
 
 @Composable
-fun OptimizationScreen(game: GameItem, region: ServerRegion, dns: DnsOption, dnsList: List<DnsOption>, active: Boolean, ping: Long, jitter: Long, history: List<Long>, onDns: (DnsOption) -> Unit, onToggle: (Boolean) -> Unit) {
+fun OptimizationScreen(s: UiStrings, game: GameItem, region: ServerRegion, dns: DnsOption, dnsList: List<DnsOption>, active: Boolean, ping: Long, jitter: Long, history: List<Long>, onDns: (DnsOption) -> Unit, onToggle: (Boolean) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text("Optimization & Performance", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        item { Text(s.optTitle, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
         item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -342,7 +417,7 @@ fun OptimizationScreen(game: GameItem, region: ServerRegion, dns: DnsOption, dns
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
                 Column(Modifier.padding(16.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Live Latency", color = TextPrimary, fontWeight = FontWeight.Bold)
+                        Text(s.liveLatency, color = TextPrimary, fontWeight = FontWeight.Bold)
                         Text(if (ping > 0) "${ping} ms" else "-- ms", color = AccentGreen, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(10.dp))
@@ -366,7 +441,7 @@ fun OptimizationScreen(game: GameItem, region: ServerRegion, dns: DnsOption, dns
                 }
             }
         }
-        item { Text("Custom DNS Settings", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        item { Text(s.customDns, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         items(dnsList) { opt ->
             val sel = opt.primary == dns.primary
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (sel) Color(0xFF2B1218) else CardDark).border(1.dp, if (sel) AccentRed else CardBorder, RoundedCornerShape(12.dp)).clickable { onDns(opt) }.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {

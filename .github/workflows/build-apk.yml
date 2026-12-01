@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,9 +22,23 @@ jobs:
           gradle-version: '8.7'
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
+      - name: Extract App Version
+        id: ver
+        run: |
+          VER=$(grep 'versionName' app/build.gradle.kts | head -n 1 | cut -d'"' -f2)
+          echo "version=$VER" >> $GITHUB_OUTPUT
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk NetBoost-v${{ steps.ver.outputs.version }}.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: NetBoost-Debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: NetBoost-v${{ steps.ver.outputs.version }}.apk
           retention-days: 30
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: NetBoost v${{ steps.ver.outputs.version }}
+          body: "Kemas kini automatik NetBoost versi ${{ steps.ver.outputs.version }}."
+          files: NetBoost-v${{ steps.ver.outputs.version }}.apk
