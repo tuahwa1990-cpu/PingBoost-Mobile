@@ -2,6 +2,7 @@ package com.pingboost.app.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -29,7 +30,7 @@ object AppUpdater {
         val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.packageManager.getPackageInfo(
                 context.packageName,
-                android.content.pm.PackageManager.PackageInfoFlags.of(0L)
+                PackageManager.PackageInfoFlags.of(0L)
             )
         } else {
             @Suppress("DEPRECATION")
@@ -114,7 +115,7 @@ object AppUpdater {
                     }
                     context.startActivity(intent)
                 }
-                return@withContext "Benarkan 'Install unknown apps' untuk NetBoost, kemudian tekan Download & Install semula."
+                return@withContext "Benarkan Install unknown apps untuk NetBoost, kemudian tekan Download & Install semula."
             }
 
             val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -179,22 +180,14 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
-        "1.3.31" -> "• Kemas kini dalam aplikasi lebih stabil dengan semakan versi, User-Agent, & FileProvider
-• Kad MTU & Keepalive kemas sebaris pada tab VPS/WG"
-        "1.3.30" -> "• Baiki ralat kompilasi UI & paparkan butang pilihan MTU / Keepalive pada tab VPS/WG
-• Kemas kini nota perubahan v1.3.30"
-        "1.3.29" -> "• Papar kad butang pilihan MTU & Keepalive secara terus pada tab VPS/WG
-• Terapkan nilai MTU & Keepalive pilihan pengguna semasa sambungan aktif"
-        "1.3.28" -> "• Tambah Smart Bypass apabila laluan langsung lebih pantas daripada endpoint terowong
-• Pilihan profil MTU & Keepalive manual pada tab VPS/WG untuk Wi-Fi & Data"
-        "1.3.27" -> "• Ukur RTT Test Game Route menggunakan UDP probe pantas ke endpoint WireGuard
-• Tambah rekod metrik sesi sambungan & nota kemaskini v1.3.27"
-        "1.3.26" -> "• Wi-Fi Low-Latency Lock untuk mengurangkan ping spike semasa gaming
-• Auto-MTU & Smart Keepalive dinamik mengikut rangkaian Wi-Fi / Data"
-        "1.3.25" -> "• Multi-server failover automatik untuk endpoint WireGuard sandaran
-• Rekod status gagal alih & nota kemaskini v1.3.25 dalam ruangan update"
-        "1.3.24" -> "• Tukar rangkaian pantas (Wi-Fi <-> Data) via NetworkCallback
-• Paparan nota perubahan (Apa yang diupdate) pada ruangan update"
+        "1.3.31" -> "• Kemas kini dalam aplikasi lebih stabil dengan semakan versi, User-Agent, & FileProvider\n• Kad MTU & Keepalive kemas sebaris pada tab VPS/WG"
+        "1.3.30" -> "• Baiki ralat kompilasi UI & paparkan butang pilihan MTU / Keepalive pada tab VPS/WG\n• Kemas kini nota perubahan v1.3.30"
+        "1.3.29" -> "• Papar kad butang pilihan MTU & Keepalive secara terus pada tab VPS/WG\n• Terapkan nilai MTU & Keepalive pilihan pengguna semasa sambungan aktif"
+        "1.3.28" -> "• Tambah Smart Bypass apabila laluan langsung lebih pantas daripada endpoint terowong\n• Pilihan profil MTU & Keepalive manual pada tab VPS/WG untuk Wi-Fi & Data"
+        "1.3.27" -> "• Ukur RTT Test Game Route menggunakan UDP probe pantas ke endpoint WireGuard\n• Tambah rekod metrik sesi sambungan & nota kemaskini v1.3.27"
+        "1.3.26" -> "• Wi-Fi Low-Latency Lock untuk mengurangkan ping spike semasa gaming\n• Auto-MTU & Smart Keepalive dinamik mengikut rangkaian Wi-Fi / Data"
+        "1.3.25" -> "• Multi-server failover automatik untuk endpoint WireGuard sandaran\n• Rekod status gagal alih & nota kemaskini v1.3.25 dalam ruangan update"
+        "1.3.24" -> "• Tukar rangkaian pantas (Wi-Fi <-> Data) via NetworkCallback\n• Paparan nota perubahan (Apa yang diupdate) pada ruangan update"
         "1.3.23" -> "• Katalog permainan diperluaskan & sokongan aplikasi tersuai (+ App) dalam Split Tunneling"
         "1.3.22" -> "• Statistik bateri (%), suhu (°C), dan isyarat Wi-Fi / 4G-5G pada Floating Overlay"
         else -> "• Kemas kini kestabilan dan prestasi NetBoost."
