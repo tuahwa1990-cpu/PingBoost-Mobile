@@ -461,6 +461,9 @@ fun WireGuardVpsScreen(
             var detectedMtu by remember { mutableStateOf<Int?>(null) }
             var scanLoading by remember { mutableStateOf(false) }
             var scanSummary by remember { mutableStateOf("") }
+            var rrcActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isRrcWarmerActive()) }
+            var dualActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isDualPathActive()) }
+            var dualStatus by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.getDualPathStatus()) }
             var autoSetupLoading by remember { mutableStateOf(false) }
             var autoSetupStatus by remember { mutableStateOf("") }
             val applyProConfig: (String) -> Unit = { onConfigChange(it) }
@@ -487,9 +490,6 @@ fun WireGuardVpsScreen(
                     autoSetupLoading = false
                 }
             }
-            var rrcActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isRrcWarmerActive()) }
-            var dualActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isDualPathActive()) }
-            var dualStatus by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.getDualPathStatus()) }
 
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardDark),
