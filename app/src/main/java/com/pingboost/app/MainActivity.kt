@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         wgManager = WireGuardManager(this)
         setContent {
+            com.pingboost.app.license.LicenseGateWrapper {
             NetBoostApp(
                 onToggleDnsVpn = { enable, game, dns ->
                     if (enable) startDnsVpn(game, dns) else stopDnsVpn()
@@ -89,6 +90,8 @@ class MainActivity : ComponentActivity() {
                     wgManager.setAutoReconnectEnabled(enabled)
                 }
             )
+        
+            }
         }
     }
 
