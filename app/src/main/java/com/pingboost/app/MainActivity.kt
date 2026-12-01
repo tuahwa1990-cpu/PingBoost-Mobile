@@ -459,6 +459,8 @@ fun WireGuardVpsScreen(
             var burstLoading by remember { mutableStateOf(false) }
             var burstSummary by remember { mutableStateOf("") }
             var detectedMtu by remember { mutableStateOf<Int?>(null) }
+            var scanLoading by remember { mutableStateOf(false) }
+            var scanSummary by remember { mutableStateOf("") }
             var rrcActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isRrcWarmerActive()) }
             var dualActive by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.isDualPathActive()) }
             var dualStatus by remember { mutableStateOf(com.pingboost.app.net.NetBoostProEngine.getDualPathStatus()) }
@@ -512,6 +514,40 @@ fun WireGuardVpsScreen(
                     if (burstSummary.isNotEmpty()) {
                         Text(
                             text = burstSummary + if (detectedMtu != null) "\n(MTU $detectedMtu disimpan automatik)" else "",
+                            color = AccentGreen,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (!scanLoading) {
+                                proScope.launch {
+                                    scanLoading = true
+                                    scanSummary = "Mengimbas 18 Endpoint WARP terpantas..."
+                                    val best = com.pingboost.app.net.NetBoostProEngine.scanFastestWarpEndpoint()
+                                    if (best != null) {
+                                        configText = com.pingboost.app.net.NetBoostProEngine.replaceEndpointInConfig(configText, best.ip, best.port)
+                                        scanSummary = best.toSummary()
+                                    } else {
+                                        scanSummary = "Gagal mengimbas Endpoint WARP. Semak sambungan internet."
+                                    }
+                                    scanLoading = false
+                                }
+                            }
+                        },
+                        enabled = !scanLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (scanLoading) "Mengimbas Endpoint WARP..." else "Auto-Scan Endpoint WARP Terpantas",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (scanSummary.isNotEmpty()) {
+                        Text(
+                            text = scanSummary,
                             color = AccentGreen,
                             fontSize = 11.sp
                         )

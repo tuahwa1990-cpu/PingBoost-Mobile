@@ -7,6 +7,9 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -45,6 +48,21 @@ data class BurstProbeResult(
         return "[$grade | $mode] $host:$port\n" +
             "Avg ${avgStr}ms · P99 ${p99Str}ms · Jitter ${jitStr}ms · Loss ${lossPct}%\n" +
             "Auto-MTU Optimum: $optimalMtu"
+    }
+}
+
+
+data class WarpEndpointResult(
+    val ip: String,
+    val port: Int,
+    val avgMs: Double,
+    val maxMs: Double,
+    val lossPct: Int
+) {
+    fun toSummary(): String {
+        val avgStr = String.format(Locale.US, "%.1f", avgMs)
+        val maxStr = String.format(Locale.US, "%.1f", maxMs)
+        return "Terpantas: $ip:$port\nAvg ${avgStr}ms · Max ${maxStr}ms · Loss ${lossPct}%\n(Endpoint .conf dikemas kini automatik)"
     }
 }
 
@@ -462,4 +480,60 @@ object NetBoostProEngine {
         wifiSocket = null
         cellSocket = null
     }
+
+    // =========================================================================
+    // ENJIN 4: AUTO-SCAN ENDPOINT WARP TERPANTAS (SERENTAK)
+    // =========================================================================
+    suspend fun scanFastestWarpEndpoint(): WarpEndpointResult? = coroutineScope {
+        val candidates = listOf(
+            "188.114.99.7", "188.114.99.1", "188.114.99.2",
+            "188.114.98.7", "188.114.98.1", "188.114.98.2",
+            "188.114.97.2", "188.114.97.1", "188.114.97.7",
+            "188.114.96.3", "188.114.96.1", "188.114.96.7",
+            "162.159.192.1", "162.159.192.2", "162.159.193.1",
+            "162.159.193.2", "162.159.195.1", "162.159.195.2"
+        )
+        val jobs = candidates.map { ip ->
+            async(Dispatchers.IO) {
+                try {
+                    val proc = ProcessBuilder("/system/bin/ping", "-c", "3", "-i", "0.2", "-W", "1", ip)
+                        .redirectErrorStream(true)
+                        .start()
+                    val out = proc.inputStream.bufferedReader().use { it.readText() }
+                    proc.waitFor()
+                    val times = Regex("time=([0-9.]+)\\s*ms")
+                        .findAll(out)
+                        .mapNotNull { it.groupValues[1].toDoubleOrNull() }
+                        .toList()
+                    if (times.isEmpty()) {
+                        null
+                    } else {
+                        val loss = (((3 - times.size).coerceAtLeast(0)) * 100) / 3
+                        WarpEndpointResult(
+                            ip = ip,
+                            port = 2408,
+                            avgMs = times.average(),
+                            maxMs = times.maxOrNull() ?: times.average(),
+                            lossPct = loss
+                        )
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        jobs.awaitAll()
+            .filterNotNull()
+            .minWithOrNull(compareBy<WarpEndpointResult>({ it.lossPct }, { it.avgMs }, { it.maxMs }))
+    }
+
+    fun replaceEndpointInConfig(configText: String, newHost: String, newPort: Int = 2408): String {
+        val regex = Regex("(?im)^(\\s*Endpoint\\s*=\\s*)([^\\r\\n]+)")
+        return if (regex.containsMatchIn(configText)) {
+            regex.replace(configText, "$1$newHost:$newPort")
+        } else {
+            configText.trimEnd() + "\nEndpoint = $newHost:$newPort\n"
+        }
+    }
+
 }
