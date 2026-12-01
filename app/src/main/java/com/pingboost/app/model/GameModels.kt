@@ -13,9 +13,9 @@ object AppCatalog {
         GameItem("ff", "Free Fire", "com.dts.freefireth", "Battle Royale", "Asia - Kuala Lumpur"),
         GameItem("pubgm", "PUBG Mobile", "com.tencent.ig", "Battle Royale", "Asia - Singapore"),
         GameItem("brawl", "Brawl Stars", "com.supercell.brawlstars", "Action", "World (Auto)"),
-    GameItem(name = "Free Fire MAX", packageName = "com.dts.freefiremax", genre = "Action", recommendedRegion = "SG"),
-    GameItem(name = "Call of Duty Mobile", packageName = "com.activision.callofduty.shooter", genre = "Action", recommendedRegion = "SG"),
-    GameItem(name = "Honor of Kings", packageName = "com.levelinfinite.sgameGlobal", genre = "Action", recommendedRegion = "SG")
+    GameItem(id = "g_101", name = "Free Fire MAX", packageName = "com.dts.freefiremax", genre = "Action", recommendedRegion = "SG"),
+    GameItem(id = "g_102", name = "Call of Duty Mobile", packageName = "com.activision.callofduty.shooter", genre = "Action", recommendedRegion = "SG"),
+    GameItem(id = "g_103", name = "Honor of Kings", packageName = "com.levelinfinite.sgameGlobal", genre = "Action", recommendedRegion = "SG")
     )
     val serverRegions = listOf(
         ServerRegion("world", "World (Auto Route)", "Global", "1.1.1.1", 443, true),
