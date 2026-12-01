@@ -387,15 +387,10 @@ fun WireGuardVpsScreen(
             Text(s.vpsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
         }
-        
-            item {
-                var selectedMtu by remember { mutableStateOf("Auto") }
-                var selectedKa by remember { mutableStateOf("Auto") }
-                val prefs = remember { ctx.getSharedPreferences("netboost_tuning", Context.MODE_PRIVATE) }
-                LaunchedEffect(Unit) {
-                    selectedMtu = prefs.getString("mtu_mode", "Auto") ?: "Auto"
-                    selectedKa = prefs.getString("ka_mode", "Auto") ?: "Auto"
-                }
+                    item {
+                val prefs = ctx.getSharedPreferences("netboost_tuning", android.content.Context.MODE_PRIVATE)
+                var selectedMtu by remember { mutableStateOf(prefs.getString("mtu_mode", "Auto") ?: "Auto") }
+                var selectedKa by remember { mutableStateOf(prefs.getString("ka_mode", "Auto") ?: "Auto") }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CardDark),
                     shape = RoundedCornerShape(16.dp),
@@ -403,29 +398,25 @@ fun WireGuardVpsScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("MTU & Keepalive Profile", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("Pilih MTU dan Keepalive untuk diuji pada Wi-Fi Unifi atau Data SIM.", color = TextMuted, fontSize = 12.sp)
+                        Text("Aktif: MTU=$selectedMtu · KA=$selectedKa", color = TextMuted, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("Auto", "1280", "1320", "1380").forEach { m ->
-                                FilterChip(
-                                    selected = selectedMtu == m,
-                                    onClick = {
-                                        selectedMtu = m
-                                        prefs.edit().putString("mtu_mode", m).apply()
-                                    },
-                                    label = { Text(if (m == "Auto") "MTU Auto" else m, fontSize = 11.sp) }
-                                )
+                                Button(onClick = {
+                                    selectedMtu = m
+                                    prefs.edit().putString("mtu_mode", m).apply()
+                                }) {
+                                    Text(if (m == "Auto") "MTU Auto" else m, fontSize = 11.sp)
+                                }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("Auto", "15", "25", "0").forEach { k ->
-                                FilterChip(
-                                    selected = selectedKa == k,
-                                    onClick = {
-                                        selectedKa = k
-                                        prefs.edit().putString("ka_mode", k).apply()
-                                    },
-                                    label = { Text(if (k == "Auto") "KA Auto" else if (k == "0") "KA Off" else "${k}s", fontSize = 11.sp) }
-                                )
+                                Button(onClick = {
+                                    selectedKa = k
+                                    prefs.edit().putString("ka_mode", k).apply()
+                                }) {
+                                    Text(if (k == "Auto") "KA Auto" else if (k == "0") "KA Off" else "${k}s", fontSize = 11.sp)
+                                }
                             }
                         }
                     }
