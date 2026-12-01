@@ -18,7 +18,8 @@ data class UpdateInfo(
     val latestVersion: String,
     val downloadUrl: String,
     val hasUpdate: Boolean,
-    val error: String? = null
+    val error: String? = null,
+    val releaseNotes: String = ""
 )
 
 object AppUpdater {
@@ -38,11 +39,12 @@ object AppUpdater {
                 readTimeout = 8000
             }
             if (conn.responseCode != 200) {
-                return@withContext UpdateInfo(current, "", false, "HTTP ${conn.responseCode}")
+                return@withContext UpdateInfo(current, "", false, "HTTP ${conn.responseCode}", notesForVersion(current))
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
             val tag = json.optString("tag_name", "").removePrefix("v")
+            val notes = json.optString("body", "").trim().ifBlank { notesForVersion(tag) }
             val assets = json.optJSONArray("assets")
             var apkUrl = ""
             if (assets != null) {
@@ -56,9 +58,9 @@ object AppUpdater {
                 }
             }
             val hasNew = tag.isNotBlank() && tag != current && apkUrl.isNotBlank()
-            UpdateInfo(tag.ifBlank { current }, apkUrl, hasNew, null)
+            UpdateInfo(tag.ifBlank { current }, apkUrl, hasNew, null, notes)
         } catch (e: Exception) {
-            UpdateInfo(current, "", false, e.message ?: "Gagal menyemak kemaskini")
+            UpdateInfo(current, "", false, e.message ?: "Gagal menyemak kemaskini", notesForVersion(current))
         }
     }
 
@@ -111,5 +113,12 @@ object AppUpdater {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
+    }
+
+    fun notesForVersion(version: String): String = when (version.removePrefix("v")) {
+        "1.3.24" -> "• Tukar rangkaian pantas (Wi-Fi <-> Data) via NetworkCallback\n• Paparan nota perubahan (Apa yang diupdate) pada ruangan update"
+        "1.3.23" -> "• Katalog permainan diperluaskan & sokongan aplikasi tersuai (+ App) dalam Split Tunneling"
+        "1.3.22" -> "• Statistik bateri (%), suhu (°C), dan isyarat Wi-Fi / 4G-5G pada Floating Overlay"
+        else -> "• Kemas kini kestabilan dan prestasi NetBoost."
     }
 }

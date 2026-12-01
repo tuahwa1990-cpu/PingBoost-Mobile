@@ -238,6 +238,40 @@ PersistentKeepalive = 25"""
         }
     }
 
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    fun registerFastNetworkSwitch(context: Context) {
+        if (networkCallback != null) return
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (!_desiredConnected.value) return
+                val cfg = _lastAppliedConfig.value
+                if (cfg.isBlank()) return
+                monitorScope.launch {
+                    _reconnectStatus.value = "Menukar laluan rangkaian pantas..."
+                    try {
+                        val config = Config.parse(BufferedReader(StringReader(cfg)))
+                        backend.setState(tunnel, Tunnel.State.DOWN, config)
+                        delay(250L)
+                        val state = backend.setState(tunnel, Tunnel.State.UP, config)
+                        _isWgActive.value = (state == Tunnel.State.UP)
+                        _reconnectStatus.value = if (_isWgActive.value) null else "Menyambung semula..."
+                    } catch (e: Exception) {
+                        _reconnectStatus.value = "Ralat tukar rangkaian: ${e.message}"
+                    }
+                }
+            }
+        }
+        networkCallback = cb
+        val req = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        try {
+            cm.registerNetworkCallback(req, cb)
+        } catch (_: Exception) {}
+    }
+
     fun stopWatchdog() {
         watchdogJob?.cancel()
         watchdogJob = null

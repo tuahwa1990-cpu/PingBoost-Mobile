@@ -515,6 +515,13 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                         Icon(Icons.Default.SystemUpdate, null, tint = AccentRed)
                     }
                     if (statusText != null) Text(statusText!!, color = if (updateInfo?.hasUpdate == true) AccentGreen else TextMuted, fontSize = 13.sp)
+                    val notesToShow = updateInfo?.releaseNotes?.takeIf { it.isNotBlank() }
+                        ?: AppUpdater.notesForVersion(AppUpdater.getCurrentVersion(ctx))
+                    Text(
+                        text = "Apa yang diupdate:\n$notesToShow",
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
                     if (isDownloading) {
                         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AccentRed, trackColor = CardBorder)
                         Text("${s.downloading} $progress%", color = TextPrimary, fontSize = 12.sp)
