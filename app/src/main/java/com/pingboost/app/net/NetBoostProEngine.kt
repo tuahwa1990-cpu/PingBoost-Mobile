@@ -73,11 +73,9 @@ data class WarpEndpointResult(
 object NetBoostProEngine {
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // 1. State RRC-State Warmer (Adaptive 5G cDRX Pacing 650ms)
     private var rrcJob: Job? = null
     private val rrcRunning = AtomicBoolean(false)
 
-    // 2. State Dual-Path Selamat (registerNetworkCallback + NOT_VPN)
     private var dualJob: Job? = null
     private val dualRunning = AtomicBoolean(false)
     private val relayVerified = AtomicBoolean(false)
@@ -89,7 +87,6 @@ object NetBoostProEngine {
     private var wifiSocket: DatagramSocket? = null
     private var cellSocket: DatagramSocket? = null
 
-    // Pertanyaan DNS standard 33 bait (one.one.one.one) untuk mengunci 5G cDRX / 4G RRC_CONNECTED
     private val safeDnsKeepWarm = byteArrayOf(
         0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x03, 0x6f, 0x6e, 0x65, 0x03, 0x6f, 0x6e, 0x65, 0x03, 0x6f, 0x6e, 0x65,
@@ -97,12 +94,14 @@ object NetBoostProEngine {
     )
 
     fun parseEndpoint(configText: String): Pair<String, Int> {
-        val regex = Regex("""(?im)^\s*Endpoint\s*=\s*([^\s:]+):(\d+)""")
-        val m = regex.find(configText)
-        if (m != null) {
-            val host = m.groupValues[1].trim()
-            val port = m.groupValues[2].toIntOrNull() ?: 2408
-            if (host.isNotBlank()) return host to port
+        for (line in configText.lines()) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("Endpoint", ignoreCase = true) && trimmed.contains("=")) {
+                val rhs = trimmed.substringAfter("=").trim()
+                val host = rhs.substringBefore(":").trim()
+                val port = rhs.substringAfter(":", "2408").trim().toIntOrNull() ?: 2408
+                if (host.isNotEmpty()) return host to port
+            }
         }
         return "188.114.99.7" to 2408
     }
@@ -123,9 +122,6 @@ object NetBoostProEngine {
         }
     }
 
-    // =========================================================================
-    // ENJIN 1: BURST-TRAIN P99 ROUTE SCORER + ACTIVE PATH-MTU PROBING
-    // =========================================================================
     suspend fun runBurstTrainAndMtuProbe(
         context: Context,
         configText: String
@@ -170,9 +166,8 @@ object NetBoostProEngine {
                     .start()
                 val out = proc.inputStream.bufferedReader().use { it.readText() }
                 proc.waitFor()
-                val rttRegex = Regex("""time=([0-9.]+)\s*ms""")
-                rttRegex.findAll(out).forEach { match ->
-                    match.groupValues[1].toDoubleOrNull()?.let { samples.add(it) }
+                for (m in Regex("time=([0-9.]+)\\s*ms").findAll(out)) {
+                    m.groupValues[1].toDoubleOrNull()?.let { samples.add(it) }
                 }
             } catch (_: Exception) {}
         }
@@ -284,9 +279,6 @@ object NetBoostProEngine {
         return if (isCell) 1280 else 1320
     }
 
-    // =========================================================================
-    // ENJIN 2: ADAPTIVE 5G cDRX / 4G RRC-STATE WARMER (650ms PACING)
-    // =========================================================================
     fun startRrcWarmer(configText: String) {
         stopRrcWarmer()
         rrcRunning.set(true)
@@ -294,9 +286,7 @@ object NetBoostProEngine {
             var sock: DatagramSocket? = null
             try {
                 val dnsAddr = InetAddress.getByName("1.1.1.1")
-                sock = DatagramSocket().apply {
-                    soTimeout = 500
-                }
+                sock = DatagramSocket().apply { soTimeout = 500 }
                 val recvBuf = ByteArray(128)
                 val sendPkt = DatagramPacket(safeDnsKeepWarm, safeDnsKeepWarm.size, dnsAddr, 53)
                 while (isActive && rrcRunning.get()) {
@@ -321,9 +311,6 @@ object NetBoostProEngine {
         rrcJob = null
     }
 
-    // =========================================================================
-    // ENJIN 3: DUAL-PATH SELAMAT (PASSIVE CALLBACK + NOT_VPN + SEMAKAN RELAY)
-    // =========================================================================
     fun startDualPath(context: Context, configText: String, onStatus: (String) -> Unit = {}) {
         stopDualPath(context)
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -479,9 +466,6 @@ object NetBoostProEngine {
         cellSocket = null
     }
 
-    // =========================================================================
-    // ENJIN 4: AUTO-SCAN ENDPOINT WARP TERPANTAS + BANDINGAN DIRECT 5G/4G
-    // =========================================================================
     suspend fun scanFastestWarpEndpoint(): WarpEndpointResult? = coroutineScope {
         val candidates = listOf(
             "188.114.99.7", "188.114.99.1", "188.114.99.2",
@@ -515,10 +499,10 @@ object NetBoostProEngine {
                 .start()
             val out = proc.inputStream.bufferedReader().use { it.readText() }
             proc.waitFor()
-            val times = Regex("""time=([0-9.]+)\s*ms""")
-                .findAll(out)
-                .mapNotNull { it.groupValues[1].toDoubleOrNull() }
-                .toList()
+            val times = mutableListOf<Double>()
+            for (m in Regex("time=([0-9.]+)\\s*ms").findAll(out)) {
+                m.groupValues[1].toDoubleOrNull()?.let { times.add(it) }
+            }
             if (times.isEmpty()) {
                 null
             } else {
@@ -533,15 +517,6 @@ object NetBoostProEngine {
             }
         } catch (_: Exception) {
             null
-        }
-    }
-
-    fun replaceEndpointInConfig(configText: String, newHost: String, newPort: Int = 2408): String {
-        val regex = Regex("""(?im)^(\s*Endpoint\s*=\s*)([^\r\n]+)""")
-        return if (regex.containsMatchIn(configText)) {
-            regex.replace(configText) { m -> "${m.groupValues[1]}$newHost:$newPort" }
-        } else {
-            configText.trimEnd() + "\nEndpoint = $newHost:$newPort\n"
         }
     }
 }

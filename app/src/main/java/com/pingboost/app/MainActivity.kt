@@ -526,7 +526,13 @@ fun WireGuardVpsScreen(
                                     scanSummary = "Mengimbas 18 Endpoint WARP terpantas..."
                                     val best = com.pingboost.app.net.NetBoostProEngine.scanFastestWarpEndpoint()
                                     if (best != null) {
-                                        configText = com.pingboost.app.net.NetBoostProEngine.replaceEndpointInConfig(configText, best.ip, best.port)
+                                        configText = configText.lines().joinToString("\n") { ln ->
+                                            if (ln.trim().startsWith("Endpoint", ignoreCase = true) && ln.contains("=")) {
+                                                "Endpoint = ${best.ip}:${best.port}"
+                                            } else {
+                                                ln
+                                            }
+                                        }
                                         scanSummary = best.toSummary()
                                     } else {
                                         scanSummary = "Gagal mengimbas Endpoint WARP. Semak sambungan internet."
