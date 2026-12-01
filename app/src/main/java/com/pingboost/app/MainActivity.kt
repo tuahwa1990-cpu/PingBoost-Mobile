@@ -148,8 +148,8 @@ private suspend fun probeWireGuardEndpoint(
     if (!isWgActive) {
         return "VPS Mati — Game ($gamePkg) tidak melalui VPS"
     }
-    if (splitEnabled && splitPackages.contains(gamePkg)) {
-        return "VPS Aktif — $gamePkg dikecualikan"
+    if (splitEnabled && !splitPackages.contains(gamePkg)) {
+        return "VPS Aktif — $gamePkg tidak dipilih (Split Games Only)"
     }
     val endpointLine = configText.lines().firstOrNull {
         it.trim().startsWith("Endpoint", ignoreCase = true)
@@ -177,7 +177,7 @@ private suspend fun probeWireGuardEndpoint(
             null
         }
     }
-    val modeTag = if (splitEnabled) "Split Aktif" else "Terowong Penuh"
+    val modeTag = if (splitEnabled) "Game Terpilih" else "Terowong Penuh"
     return if (rttMs != null) {
         "VPS Aktif — $gamePkg terhala ke VPS (${rttMs}ms · $modeTag)"
     } else {
