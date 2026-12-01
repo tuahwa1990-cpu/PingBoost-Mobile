@@ -42,13 +42,13 @@ import com.pingboost.app.vpn.WireGuardManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val BgDark = Color(0x55080614)
-private val CardDark = Color(0xCC16102C)
-private val CardBorder = Color(0x996D4AFF)
-private val AccentRed = Color(0xFFFF1E6B)
+private val BgDark = Color(0xFF0D0A0B)
+private val CardDark = Color(0xFF1A1215)
+private val CardBorder = Color(0xFF331C22)
+private val AccentRed = Color(0xFFE51937)
 private val AccentGreen = Color(0xFF00E676)
 private val TextPrimary = Color(0xFFF5F5F5)
-private val TextMuted = Color(0xFFC7BCE6)
+private val TextMuted = Color(0xFFA08C91)
 
 class MainActivity : ComponentActivity() {
     private lateinit var wgManager: WireGuardManager
@@ -214,7 +214,7 @@ fun NetBoostApp(
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("netboost_prefs", Context.MODE_PRIVATE) }
 
-    var tab by remember { mutableIntStateOf(3) }
+    var tab by remember { mutableIntStateOf(0) }
     var currentLang by remember { mutableStateOf(AppLang.fromCode(prefs.getString("app_lang", "ms"))) }
     val s = remember(currentLang) { getStrings(currentLang) }
 
@@ -255,7 +255,7 @@ fun NetBoostApp(
     Scaffold(
         containerColor = BgDark,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xDE140E2A) {
+            NavigationBar(containerColor = CardDark) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text(s.tabHome, fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text(s.tabRegions, fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text(s.tabMonitor, fontSize = 10.sp) }, colors = navColors())
@@ -617,13 +617,10 @@ fun WireGuardVpsScreen(
                             }
                         },
                         enabled = !mtuKaLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(Color(0xFF00D4FF))
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             if (mtuKaLoading) "Mengesan MTU & KA Terpantas..." else "Auto-MTU + KA Terpantas (1-Klik)",
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false
@@ -686,13 +683,10 @@ fun WireGuardVpsScreen(
                             }
                         },
                         enabled = !scanLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(Color(0xFFFF1E8A))
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             if (scanLoading) "Mengimbas Endpoint WARP..." else "Auto-Scan Endpoint WARP Terpantas",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false
