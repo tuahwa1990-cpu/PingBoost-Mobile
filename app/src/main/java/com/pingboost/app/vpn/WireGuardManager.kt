@@ -1,5 +1,9 @@
 package com.pingboost.app.vpn
 
+import android.net.NetworkRequest
+import android.net.NetworkCapabilities
+import android.net.Network
+import android.net.ConnectivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
