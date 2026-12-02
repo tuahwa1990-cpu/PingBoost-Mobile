@@ -828,6 +828,7 @@ fun AddInstalledGameDialog(
     )
 }
 
+@Composable
 fun VpsGameManagerCard(games: List<GameItem>) {
     val ctx = LocalContext.current
     GameCatalogStore.init(ctx)
