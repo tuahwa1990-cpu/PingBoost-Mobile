@@ -267,7 +267,7 @@ fun NetBoostApp(
         Box(Modifier.fillMaxSize().padding(pad)) {
             when (tab) {
                 0 -> {
-                    com.pingboost.app.ui.GameCatalogStore.init(context)
+                    com.pingboost.app.ui.GameCatalogStore.init(androidx.compose.ui.platform.LocalContext.current)
                     val allGames0 = (AppCatalog.defaultGames + customPackages.mapIndexed { idx, pkg -> GameItem(id = "custom_${idx + 1}", name = pkg.substringAfterLast('.').ifBlank { pkg }, packageName = pkg, genre = "Custom App", recommendedRegion = "SG") }).distinctBy { it.packageName }.filter { it.packageName !in com.pingboost.app.ui.GameCatalogStore.hiddenPackages }
                     com.pingboost.app.ui.GameLauncherScreen(
                         games = allGames0,
