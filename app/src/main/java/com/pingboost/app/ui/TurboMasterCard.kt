@@ -436,56 +436,52 @@ fun TurboMasterCard() {
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { launchTurboMaster() },
-                enabled = !running,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = when {
-                        (if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()) -> Color(0xFFE53935)
-                        useDirectFirewall -> Color(0xFF00E5FF)
-                        else -> Color(0xFF00E676)
-                    },
-                    contentColor = if (if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()) Color.White else Color(0xFF060814)
-                ),
-                shape = RoundedCornerShape(50)
-            ) {
-                Icon(Icons.Default.Bolt, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = when {
-                        running -> "Menyelaras Fasa $currentPhase/5..."
-                        (if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()) -> "Diaktifkan"
-                        useDirectFirewall -> "Aktifkan Direct Firewall (1-Klik)"
-                        else -> "Aktifkan VPS/WG Master (1-Klik)"
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
-
-            if (anyActive && !running) {
-                Button(
-                    onClick = {
+        val isCurrentModeActive = if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()
+        Button(
+            onClick = {
+                if (isCurrentModeActive) {
+                    if (useDirectFirewall) {
                         DirectGameFirewallService.stop(ctx)
+                        statusText = "Direct Firewall dimatikan. Semua aplikasi pulih seperti biasa."
+                    } else {
                         TurboMasterBridge.onStopAllVpn()
-                        currentPhase = 0
-                        summaryLine = ""
-                        statusText = "Direct Firewall & semua terowong dihentikan. Semua aplikasi pulih seperti biasa."
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFF1E8A),
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Icon(Icons.Default.Stop, null, modifier = Modifier.size(16.dp))
+                        statusText = "Terowong VPS/WG dimatikan."
+                    }
+                    currentPhase = 0
+                    summaryLine = ""
+                } else {
+                    launchTurboMaster()
                 }
-            }
+            },
+            enabled = !running,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = when {
+                    isCurrentModeActive -> Color(0xFFE53935)
+                    useDirectFirewall -> Color(0xFF00E5FF)
+                    else -> Color(0xFF00E676)
+                },
+                contentColor = if (isCurrentModeActive) Color.White else Color(0xFF060814)
+            ),
+            shape = RoundedCornerShape(50)
+        ) {
+            Icon(
+                if (isCurrentModeActive) Icons.Default.Stop else Icons.Default.Bolt,
+                null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = when {
+                    running -> "Menyelaras Fasa $currentPhase/5..."
+                    isCurrentModeActive && useDirectFirewall -> "Matikan Direct Firewall"
+                    isCurrentModeActive -> "Matikan Terowong VPS/WG"
+                    useDirectFirewall -> "Hidupkan Direct Firewall"
+                    else -> "Hidupkan Terowong VPS/WG"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
         }
 
         if (running || currentPhase > 0) {

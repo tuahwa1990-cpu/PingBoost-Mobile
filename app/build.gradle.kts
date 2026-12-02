@@ -9,8 +9,8 @@ android {
         applicationId = "com.pingboost.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 68
-        versionName = "1.3.61"
+        versionCode = 69
+        versionName = "1.3.62"
     }
     signingConfigs {
         getByName("debug") {
