@@ -1072,7 +1072,7 @@ fun WireGuardVpsScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             if (matchingApps.isEmpty()) {
                                 Text(
-                                    text = tr("Tiada aplikasi terpasang ditemui untuk "$customPkgInputText"", "No installed app found for "$customPkgInputText""),
+                                    text = tr("Tiada aplikasi terpasang ditemui: $customPkgInputText", "No installed app found: $customPkgInputText"),
                                     color = TextMuted,
                                     fontSize = 11.sp
                                 )
