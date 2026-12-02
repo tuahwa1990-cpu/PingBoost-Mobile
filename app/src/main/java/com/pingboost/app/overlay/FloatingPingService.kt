@@ -66,7 +66,7 @@ class FloatingPingService : Service() {
         val tv = TextView(this).apply {
             text = "⚡ -- ms"
             setTextColor(Color.parseColor("#00E676"))
-            textSize = 12f
+            textSize = 11f
             setPadding(16, 8, 16, 8)
             background = bg
         }
@@ -175,7 +175,19 @@ class FloatingPingService : Service() {
                         else -> "#FF5252"
                     }
                     tv.setTextColor(Color.parseColor(color))
-                    tv.text = "⚡ ${stats.pingMs}ms J:${stats.jitterMs}ms | 🔋$batStr $tempStr | 📶$sigLabel"
+                    tv.text = run {
+                        val ovPrefs = applicationContext.getSharedPreferences("netboost_overlay_prefs", Context.MODE_PRIVATE)
+                        val sPing = ovPrefs.getBoolean("show_ping_jitter", true)
+                        val sTemp = ovPrefs.getBoolean("show_temp", false)
+                        val sBat = ovPrefs.getBoolean("show_battery", false)
+                        val sSig = ovPrefs.getBoolean("show_signal", false)
+                        val parts = mutableListOf<String>()
+                        if (sPing) parts.add("⚡ ${stats.pingMs}ms J:${stats.jitterMs}ms")
+                        if (sBat) parts.add("🔋 $batStr")
+                        if (sTemp) parts.add("🌡 $tempStr")
+                        if (sSig) parts.add("📶 $sigLabel")
+                        if (parts.isEmpty()) "⚡ ${stats.pingMs}ms J:${stats.jitterMs}ms" else parts.joinToString(" · ")
+                    }
                 } else {
                     tv.setTextColor(Color.parseColor("#FF5252"))
                     tv.text = "⚡ Timeout | 🔋$batStr $tempStr | 📶$sigLabel"
