@@ -398,6 +398,7 @@ fun MonitorProScreen(
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color(0xFF00E5FF))
                         )
                     }
+                    com.pingboost.app.ui.OverlayMetricSelectorRow()
                 }
             }
 
