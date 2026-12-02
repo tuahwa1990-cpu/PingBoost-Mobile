@@ -390,6 +390,8 @@ fun MonitorProScreen(
                             Text("Floating Ping Overlay", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text("Papar gelembung ping & jitter di atas game", color = Color(0xFFCBBEE6), fontSize = 10.sp)
                         }
+                    }
+                    com.pingboost.app.ui.OverlayMetricSelectorRow()
                         Switch(
                             checked = isOverlayActive,
                             onCheckedChange = onToggleOverlay,
