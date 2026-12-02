@@ -256,7 +256,7 @@ fun NetBoostApp(
         containerColor = Color.Transparent,
         bottomBar = {
             NavigationBar(containerColor = Color(0xEB100A26)) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text(s.tabHome, fontSize = 10.sp) }, colors = navColors())
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Game", fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text(s.tabRegions, fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text("Utama (VPS/WG)", fontSize = 8.sp, maxLines = 1, softWrap = false) }, colors = navColors())
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text(s.tabMonitor, fontSize = 10.sp) }, colors = navColors())
@@ -266,7 +266,42 @@ fun NetBoostApp(
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             when (tab) {
-                0 -> HomeScreen(s, AppCatalog.defaultGames, selectedGame, isAnyVpnActive, isWgActive, ping, { g -> selectedGame = g; onToggleDnsVpn(true, g, selectedDns); tab = 2 }, { onToggleDnsVpn(false, selectedGame, selectedDns); onToggleWireGuard(false, wgConfig, emptySet()) })
+                0 -> {
+                    com.pingboost.app.ui.GameCatalogStore.init(context)
+                    val allGames0 = (AppCatalog.defaultGames + customPackages.mapIndexed { idx, pkg -> GameItem(id = "custom_${idx + 1}", name = pkg.substringAfterLast('.').ifBlank { pkg }, packageName = pkg, genre = "Custom App", recommendedRegion = "SG") }).distinctBy { it.packageName }.filter { it.packageName !in com.pingboost.app.ui.GameCatalogStore.hiddenPackages }
+                    com.pingboost.app.ui.GameLauncherScreen(
+                        games = allGames0,
+                        isVpnActive = isAnyVpnActive,
+                        isWgMode = isWgActive,
+                        isOverlayActive = isOverlayActive,
+                        ping = ping,
+                        jitter = jitter,
+                        onBoostAndLaunch = { g ->
+                            selectedGame = g
+                            if (g.packageName !in splitPackages) {
+                                val nextSplit = splitPackages + g.packageName
+                                splitPackages = nextSplit
+                                prefs.edit().putStringSet("wg_split_pkgs", nextSplit).apply()
+                            }
+                            if (!isAnyVpnActive) {
+                                onToggleDnsVpn(true, g, selectedDns)
+                            }
+                        },
+                        onStop = {
+                            onToggleDnsVpn(false, selectedGame, selectedDns)
+                            onToggleWireGuard(false, wgConfig, emptySet())
+                        },
+                        onToggleOverlay = { onToggleOverlay(it, selectedRegion) },
+                        onAddCustomPkg = { rawPkg ->
+                            val clean = rawPkg.trim()
+                            if (clean.contains(".") && clean !in customPackages) {
+                                val updated = customPackages + clean
+                                customPackages = updated
+                                prefs.edit().putStringSet("wg_custom_pkgs", updated.toSet()).apply()
+                            }
+                        }
+                    )
+                }
                 1 -> RegionsScreen(s, AppCatalog.serverRegions, selectedRegion) { selectedRegion = it }
                 2 -> OptimizationScreen(s, selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, isOverlayActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) }, { onToggleOverlay(it, selectedRegion) })
                 3 -> WireGuardVpsScreen(
@@ -277,7 +312,7 @@ fun NetBoostApp(
                         prefs.edit().putBoolean("wg_auto_reconnect", en).apply()
                         onToggleAutoReconnect(en)
                     },
-                    splitEnabled = splitEnabled, splitPackages = splitPackages, games = AppCatalog.defaultGames + customPackages.mapIndexed { idx, pkg -> GameItem(id = "custom_${idx + 1}", name = pkg.substringAfterLast('.').ifBlank { pkg }, packageName = pkg, genre = "Custom App", recommendedRegion = "SG") },
+                    splitEnabled = splitEnabled, splitPackages = splitPackages, games = (AppCatalog.defaultGames + customPackages.mapIndexed { idx, pkg -> GameItem(id = "custom_${idx + 1}", name = pkg.substringAfterLast('.').ifBlank { pkg }, packageName = pkg, genre = "Custom App", recommendedRegion = "SG") }).distinctBy { it.packageName }.filter { it.packageName !in com.pingboost.app.ui.GameCatalogStore.hiddenPackages },
                     onConfigChange = { newText -> wgConfig = newText; prefs.edit().putString("wg_config", newText).apply() },
                     onToggleSplit = { en -> splitEnabled = en; prefs.edit().putBoolean("wg_split_enabled", en).apply() },
                     onAddCustomPkg = { rawPkg ->
