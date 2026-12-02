@@ -74,7 +74,6 @@ object TurboMasterBridge {
     var onEnableOverlay: () -> Unit = {}
 }
 
-// Hanya IPv4 rasmi Cloudflare WARP pada port UDP 2408 yang disahkan stabil (elak blackhole internet)
 private val safeWarpEndpoints = listOf(
     "162.159.192.1:2408",
     "162.159.193.1:2408",
@@ -108,24 +107,24 @@ private suspend fun probeSafeWarpEndpoints(): List<Pair<String, Long>> = corouti
         .take(3)
 }
 
-private fun tuneWgConfigSafe(
+private fun tuneWgConfigNonDestructive(
     rawConfig: String,
-    fastestDns: String,
+    singleDnsIp: String,
     bestEndpoint: String?
 ): String {
     if (rawConfig.isBlank()) return rawConfig
     var cfg = rawConfig
+    // Gunakan satu IP DNS tunggal supaya resolver WireGuard di Android tidak gagal parse senarai koma
     if (Regex("""(?im)^\s*DNS\s*=""").containsMatchIn(cfg)) {
-        cfg = cfg.replace(Regex("""(?im)^\s*DNS\s*=.*$"""), "DNS = $fastestDns")
+        cfg = cfg.replace(Regex("""(?im)^\s*DNS\s*=.*$"""), "DNS = $singleDnsIp")
     } else if (cfg.contains("[Interface]", ignoreCase = true)) {
-        cfg = cfg.replaceFirst(Regex("""(?i)\[Interface\]"""), "[Interface]\nDNS = $fastestDns")
+        cfg = cfg.replaceFirst(Regex("""(?i)\[Interface\]"""), "[Interface]\nDNS = $singleDnsIp")
     }
     if (!Regex("""(?im)^\s*MTU\s*=""").containsMatchIn(cfg) && cfg.contains("[Interface]", ignoreCase = true)) {
         cfg = cfg.replaceFirst(Regex("""(?i)\[Interface\]"""), "[Interface]\nMTU = 1280")
     }
-    // Hanya kemas kini endpoint WARP IPv4:2408 yang sah jika profil asal ialah WARP
     if (!bestEndpoint.isNullOrBlank() && Regex("""(?im)^\s*Endpoint\s*=""").containsMatchIn(cfg)) {
-        val isWarpCfg = cfg.contains("162.159.") || cfg.contains("188.114.") || cfg.contains("engage.cloudflareclient", ignoreCase = true) || cfg.contains("2606:4700:")
+        val isWarpCfg = cfg.contains("162.159.") || cfg.contains("188.114.") || cfg.contains("engage.cloudflareclient", ignoreCase = true)
         if (isWarpCfg) {
             cfg = cfg.replace(Regex("""(?im)^\s*Endpoint\s*=.*$"""), "Endpoint = $bestEndpoint")
         }
@@ -172,12 +171,11 @@ fun TurboMasterCard() {
     val anyActive = TurboMasterBridge.isWgActive() || TurboMasterBridge.isDnsActive()
     val accent = AppAppearanceStore.activeTheme.accent
 
-    // Auto-Hop Failover hanya menggunakan nod IPv4:2408 yang disahkan
     LaunchedEffect(autoHopOn, topBackupEndpoints) {
         if (!autoHopOn || topBackupEndpoints.size < 2) return@LaunchedEffect
         var highPingStreak = 0
         while (true) {
-            delay(4000L)
+            delay(4500L)
             if (TurboMasterBridge.isWgActive() && !running) {
                 val ms = tmProbeTcp(activeRegionHost, 443, 650)
                 if (ms < 0L || ms > 85L) highPingStreak++ else highPingStreak = 0
@@ -187,7 +185,7 @@ fun TurboMasterCard() {
                     activeHopIndex = nextIdx
                     val nextEp = topBackupEndpoints[nextIdx]
                     val curCfg = TurboMasterBridge.getWgConfig()
-                    val hoppedCfg = tuneWgConfigSafe(curCfg, if (ecsSeaDnsOn) "8.8.8.8, 9.9.9.11" else CustomDnsStore.activePrimary, nextEp)
+                    val hoppedCfg = tuneWgConfigNonDestructive(curCfg, if (ecsSeaDnsOn) "8.8.8.8" else "1.1.1.1", nextEp)
                     if (hoppedCfg.isNotBlank() && hoppedCfg != curCfg) {
                         TurboMasterBridge.onUpdateWgConfig(hoppedCfg)
                         TurboMasterBridge.onStartWireGuard(hoppedCfg, TurboMasterBridge.getSplitPackages())
@@ -201,8 +199,8 @@ fun TurboMasterCard() {
     }
 
     val phaseLabels = listOf(
-        "1. Imbas Wilayah & Nod WARP IPv4 Sah",
-        "2. Tala ECS DNS, MTU & Split Game",
+        "1. Imbas Wilayah & Nod WARP Sah",
+        "2. Tala DNS Tunggal, MTU & Split Game",
         "3. Aktifkan RRC+DSCP & Auto Dual-Path",
         "4. Kunci Terowong WireGuard VPS/WG",
         "5. Sahkan Telemetri & Floating HUD"
@@ -222,7 +220,7 @@ fun TurboMasterCard() {
 
         scope.launch {
             try {
-                // FASA 1: Imbas Wilayah & Nod WARP IPv4 Sah
+                // FASA 1: Imbas Wilayah & Nod WARP Sah
                 statusText = "Fasa 1/5: Mengimbas Wilayah & nod WARP terpantas..."
                 val visibleRegions = RegionCatalogStore.defaultNodes.filter { it.id !in RegionCatalogStore.hiddenIds } + RegionCatalogStore.customNodes
 
@@ -241,8 +239,8 @@ fun TurboMasterCard() {
                     TurboMasterBridge.onRegionSelected(pickedRegion.name, pickedRegion.host, pickedRegion.port)
                 }
 
-                val chosenDnsLine = if (ecsSeaDnsOn) "8.8.8.8, 9.9.9.11" else "1.1.1.1, 1.0.0.1"
-                CustomDnsStore.selectPrimary(ctx, if (ecsSeaDnsOn) "8.8.8.8" else "1.1.1.1")
+                val singleDns = if (ecsSeaDnsOn) "8.8.8.8" else "1.1.1.1"
+                CustomDnsStore.selectPrimary(ctx, singleDns)
 
                 topBackupEndpoints = epList.map { it.first }
                 activeHopIndex = 0
@@ -250,9 +248,9 @@ fun TurboMasterCard() {
 
                 // FASA 2: Tala Konfigurasi & Split Game
                 currentPhase = 2
-                statusText = "Fasa 2/5: Menala ECS DNS, MTU 1280 & Split Tunneling..."
+                statusText = "Fasa 2/5: Menala DNS ($singleDns), MTU 1280 & Split Tunneling..."
                 val rawCfg = TurboMasterBridge.getWgConfig()
-                val tunedCfg = tuneWgConfigSafe(rawCfg, chosenDnsLine, bestEpStr)
+                val tunedCfg = tuneWgConfigNonDestructive(rawCfg, singleDns, bestEpStr)
                 if (tunedCfg != rawCfg && tunedCfg.isNotBlank()) {
                     TurboMasterBridge.onUpdateWgConfig(tunedCfg)
                 }
@@ -272,7 +270,7 @@ fun TurboMasterCard() {
                 NetBoostProEngine.evaluateAutoDualPath(ctx)
                 delay(180L)
 
-                // FASA 4: Kunci Terowong WireGuard Tunggal (tiada pertukaran paksa ke DNS VPN)
+                // FASA 4: Kunci Terowong WireGuard Tunggal
                 currentPhase = 4
                 statusText = "Fasa 4/5: Menyambung terowong WireGuard VPS/WG..."
                 if (TurboMasterBridge.isDnsActive()) {
@@ -293,8 +291,8 @@ fun TurboMasterCard() {
                 delay(150L)
 
                 val regTxt = if (pickedRegion != null && pickedRegionMs > 0) "${pickedRegion.name} (${pickedRegionMs}ms)" else "Auto"
-                val modeTxt = if (zeroBufferbloatOn) "VPS/WG + Zero-Bufferbloat" else "VPS/WG Split Game"
-                summaryLine = "$modeTxt • $regTxt • ${if (ecsSeaDnsOn) "ECS SEA DNS" else "1.1.1.1"}"
+                val modeTxt = if (zeroBufferbloatOn) "VPS/WG + Zero-Bloat" else "VPS/WG Split Game"
+                summaryLine = "$modeTxt • $regTxt • DNS $singleDns"
                 statusText = "TURBO MASTER AKTIF! Internet & terowong game diselaraskan."
             } catch (e: Exception) {
                 statusText = "Ralat penyelarasan: ${e.message ?: "Cuba lagi"}"
@@ -368,7 +366,6 @@ fun TurboMasterCard() {
             }
         }
 
-        // 3 Pil Suis Pintar (1 Baris Kemas)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
