@@ -229,7 +229,7 @@ fun RegionsProScreen(
 
     var selectedFilter by remember { mutableStateOf("Semua") }
     var scanning by remember { mutableStateOf(false) }
-    var statsMap by remember { mutableStateOf>(emptyMap()) }
+    var statsMap by remember { mutableStateOf(emptyMap<String, RegionProbeStat>()) }
     var statusBanner by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
 
