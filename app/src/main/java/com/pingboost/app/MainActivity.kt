@@ -1007,6 +1007,7 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
             }
         }
     
+        item { com.pingboost.app.ui.SettingsAppearanceCard() }
         item { com.pingboost.app.ui.SettingsLicenseDeviceCard() }
         item { com.pingboost.app.ui.SettingsSystemBoostCard() }
         item { com.pingboost.app.ui.SettingsDataResetCard() }

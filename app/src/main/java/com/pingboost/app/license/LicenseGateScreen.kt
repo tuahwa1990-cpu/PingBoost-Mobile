@@ -60,6 +60,7 @@ fun LicenseGateWrapper(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     var status by remember { mutableStateOf(LicenseManager.getLicenseStatus(ctx)) }
     var showLicenseModal by remember { mutableStateOf(false) }
+    com.pingboost.app.ui.AppAppearanceStore.init(ctx)
     val liveSnap = rememberLiveBoostSnapshot()
 
     LaunchedEffect(Unit) {
@@ -116,12 +117,27 @@ fun LicenseGateWrapper(content: @Composable () -> Unit) {
                 }
                 CyberSpectrumLine(active = liveSnap.anyEngineActive)
                 CyberLivePulseRibbon(snap = liveSnap)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                val curDensity = androidx.compose.ui.platform.LocalDensity.current
+                val customDensity = androidx.compose.ui.unit.Density(
+                    density = curDensity.density,
+                    fontScale = curDensity.fontScale * com.pingboost.app.ui.AppAppearanceStore.activeFontScale
+                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides customDensity
                 ) {
-                    content()
+                    androidx.compose.material3.ProvideTextStyle(
+                        value = androidx.compose.material3.LocalTextStyle.current.copy(
+                            fontFamily = com.pingboost.app.ui.AppAppearanceStore.activeFontFamily
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            content()
+                        }
+                    }
                 }
             }
 

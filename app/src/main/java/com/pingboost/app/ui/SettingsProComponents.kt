@@ -398,3 +398,178 @@ private fun SettingsActionRow(
         }
     }
 }
+
+
+@Composable
+fun SettingsAppearanceCard() {
+    val ctx = LocalContext.current
+    AppAppearanceStore.init(ctx)
+    val activeThemeId = AppAppearanceStore.themeId
+    val activeFontId = AppAppearanceStore.fontId
+    val activeScaleId = AppAppearanceStore.scaleId
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xD8141036), Color(0xD81E1242), Color(0xD80A1F38))
+                )
+            )
+            .border(
+                1.4.dp,
+                Brush.horizontalGradient(listOf(AppAppearanceStore.activeTheme.accent, Color(0xFFA855F7), Color(0xFFFF1E8A))),
+                RoundedCornerShape(18.dp)
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "TEMA & GAYA TULISAN",
+            color = AppAppearanceStore.activeTheme.accent,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontFamily = FontFamily.Monospace
+        )
+
+        // Pilihan Tema Warna (5 Tema)
+        Text("Pilih Tema Latar & Aksen", color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AppAppearanceStore.themes.take(3).forEach { t ->
+                val sel = t.id == activeThemeId
+                ThemeChipButton(
+                    label = t.label,
+                    dotColor = t.accent,
+                    selected = sel,
+                    modifier = Modifier.weight(1f),
+                    onClick = { AppAppearanceStore.setTheme(ctx, t.id) }
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AppAppearanceStore.themes.drop(3).forEach { t ->
+                val sel = t.id == activeThemeId
+                ThemeChipButton(
+                    label = t.label,
+                    dotColor = t.accent,
+                    selected = sel,
+                    modifier = Modifier.weight(1f),
+                    onClick = { AppAppearanceStore.setTheme(ctx, t.id) }
+                )
+            }
+        }
+
+        // Pilihan Gaya Tulisan
+        Text("Gaya Tulisan (Font)", color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("sans" to "Moden", "mono" to "Siber", "serif" to "Klasik").forEach { (id, lbl) ->
+                val sel = id == activeFontId
+                SimpleOptionPill(
+                    label = lbl,
+                    selected = sel,
+                    accent = AppAppearanceStore.activeTheme.accent,
+                    modifier = Modifier.weight(1f),
+                    onClick = { AppAppearanceStore.setFont(ctx, id) }
+                )
+            }
+        }
+
+        // Pilihan Saiz Tulisan
+        Text("Saiz Tulisan", color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("small" to "Kecil", "normal" to "Normal", "large" to "Besar").forEach { (id, lbl) ->
+                val sel = id == activeScaleId
+                SimpleOptionPill(
+                    label = lbl,
+                    selected = sel,
+                    accent = Color(0xFF00E676),
+                    modifier = Modifier.weight(1f),
+                    onClick = { AppAppearanceStore.setScale(ctx, id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeChipButton(
+    label: String,
+    dotColor: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) dotColor.copy(alpha = 0.22f) else Color(0x7709061B))
+            .border(
+                width = if (selected) 1.4.dp else 0.8.dp,
+                color = if (selected) dotColor else Color(0x558B5CF6),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(dotColor)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color(0xFFCBBEE6),
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SimpleOptionPill(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) accent.copy(alpha = 0.22f) else Color(0x7709061B))
+            .border(
+                width = if (selected) 1.3.dp else 0.8.dp,
+                color = if (selected) accent else Color(0x558B5CF6),
+                shape = RoundedCornerShape(50)
+            )
+            .clickable { onClick() }
+            .padding(vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color(0xFFCBBEE6),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+        )
+    }
+}

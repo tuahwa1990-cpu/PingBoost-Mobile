@@ -133,6 +133,7 @@ fun CyberLiveBackdrop(
         )
     )
 
+    val theme = AppAppearanceStore.activeTheme
     val glowGain = if (boostActive) 1.45f else 1.05f
 
     Canvas(
@@ -140,12 +141,7 @@ fun CyberLiveBackdrop(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0A0620),
-                        Color(0xFF170B33),
-                        Color(0xFF0B1633),
-                        Color(0xFF09071A)
-                    )
+                    colors = theme.bgColors
                 )
             )
     ) {
@@ -161,7 +157,7 @@ fun CyberLiveBackdrop(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF00E5FF).copy(alpha = (0.30f * glowGain * pulse).coerceAtMost(0.52f)),
+                    theme.aurora1.copy(alpha = (0.30f * glowGain * pulse).coerceAtMost(0.52f)),
                     Color.Transparent
                 ),
                 center = c1,
@@ -179,7 +175,7 @@ fun CyberLiveBackdrop(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFFF1E8A).copy(alpha = (0.28f * glowGain).coerceAtMost(0.48f)),
+                    theme.aurora2.copy(alpha = (0.28f * glowGain).coerceAtMost(0.48f)),
                     Color.Transparent
                 ),
                 center = c2,
@@ -197,7 +193,7 @@ fun CyberLiveBackdrop(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF8B5CF6).copy(alpha = (0.32f * glowGain * pulse).coerceAtMost(0.50f)),
+                    theme.aurora3.copy(alpha = (0.32f * glowGain * pulse).coerceAtMost(0.50f)),
                     Color.Transparent
                 ),
                 center = c3,
@@ -212,7 +208,7 @@ fun CyberLiveBackdrop(
             x = w * (0.80f + 0.14f * cos((speedAngle + 4.4f).toDouble()).toFloat()),
             y = h * (0.82f + 0.08f * sin((speedAngle + 4.4f).toDouble()).toFloat())
         )
-        val c4Color = if (boostActive) Color(0xFF00E676) else Color(0xFFFFB300)
+        val c4Color = if (boostActive) theme.aurora4 else theme.accent
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
