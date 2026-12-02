@@ -361,7 +361,10 @@ fun NetBoostApp(
                     com.pingboost.app.ui.TurboMasterBridge.onStartWireGuard = { cfg, pkgs ->
                         onToggleWireGuard(true, cfg, if (pkgs.isNotEmpty()) pkgs else splitPackages)
                     }
-                    com.pingboost.app.ui.TurboMasterBridge.onStopAllVpn = {
+                    com.pingboost.app.ui.TurboMasterBridge.onRebindWireGuard = {
+                com.pingboost.app.vpn.WireGuardManager(applicationContext).instantEndpointRebind()
+            }
+            com.pingboost.app.ui.TurboMasterBridge.onStopAllVpn = {
                         onToggleDnsVpn(false, selectedGame, selectedDns)
                         onToggleWireGuard(false, wgConfig, emptySet())
                     }

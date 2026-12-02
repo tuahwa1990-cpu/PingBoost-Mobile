@@ -508,4 +508,20 @@ PersistentKeepalive = 25"""
         _reconnectStatus.value = "Semua endpoint sandaran gagal dihubungi"
         return false
     }
+
+    suspend fun instantEndpointRebind(): Boolean = withContext(Dispatchers.IO) {
+        val cfgText = _lastAppliedConfig.value
+        if (!_isWgActive.value || cfgText.isBlank()) return@withContext false
+        try {
+            val parsed = Config.parse(BufferedReader(StringReader(cfgText)))
+            val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
+            val ok = (state == Tunnel.State.UP)
+            if (ok) {
+                _reconnectStatus.value = "Anti-NAT Rebind: Soket UDP disegarkan"
+            }
+            ok
+        } catch (_: Exception) {
+            false
+        }
+    }
 }
