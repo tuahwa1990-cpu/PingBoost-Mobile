@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pingboost.app.net.DirectFirewallState
 import com.pingboost.app.net.DirectGameFirewallService
+import com.pingboost.app.util.tr
 import com.pingboost.app.net.NetBoostProEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -377,7 +378,7 @@ fun TurboMasterCard() {
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = if (useDirectFirewall) "Direct Game Firewall • Sekat Latar Belakang" else "Terowong VPS/WG • Auto-Rollback",
+                        text = if (useDirectFirewall) tr("Direct Game Firewall • Sekat Latar Belakang", "Direct Game Firewall • Block Background Apps") else tr("Terowong VPS/WG • Auto-Rollback", "VPS/WG Tunnel • Auto-Rollback"),
                         color = Color(0xFFCBBEE6),
                         fontSize = 10.sp
                     )
@@ -407,14 +408,47 @@ fun TurboMasterCard() {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            TurboFeaturePill("Direct Firewall (31ms)", useDirectFirewall, Color(0xFF00E5FF), Modifier.weight(1f)) {
+            TurboFeaturePill(tr("Direct Firewall", "Direct Firewall"), useDirectFirewall, Color(0xFF00E5FF), Modifier.weight(1f)) {
                 useDirectFirewall = true
-                statusText = "Direct Firewall: Game keluar laluan terus telco tanpa penalti VPN; aplikasi latar belakang disekat."
+                statusText = tr(
+                    "Direct Firewall: Game keluar laluan terus telco tanpa penalti VPN; aplikasi latar belakang disekat.",
+                    "Direct Firewall: Games use your direct telco route without VPN penalty; background apps are blocked."
+                )
             }
-            TurboFeaturePill("Terowong VPS/WG", !useDirectFirewall, Color(0xFF00E676), Modifier.weight(1f)) {
+            TurboFeaturePill(tr("Terowong VPS/WG", "VPS/WG Tunnel"), !useDirectFirewall, Color(0xFF00E676), Modifier.weight(1f)) {
                 useDirectFirewall = false
-                statusText = "Mod VPS/WG: Lalukan trafik game melalui WireGuard VPS/WARP pilihan anda."
+                statusText = tr(
+                    "Mod VPS/WG: Lalukan trafik game melalui WireGuard VPS/WARP pilihan anda.",
+                    "VPS/WG Mode: Routes selected game traffic through your WireGuard VPS/WARP tunnel."
+                )
             }
+        }
+
+        // Kotak Maklumat Tambahan bagi mod yang dipilih
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (useDirectFirewall) Color(0x1A00E5FF) else Color(0x1A00E676))
+                .border(
+                    1.dp,
+                    if (useDirectFirewall) Color(0x4400E5FF) else Color(0x4400E676),
+                    RoundedCornerShape(10.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = if (useDirectFirewall) tr(
+                    "ℹ️ Direct Firewall: Menyekat trafik latar belakang supaya game kekal pada laluan terus telco tanpa terowong VPN. Sesuai bila ping telco sudah rendah & stabil.",
+                    "ℹ️ Direct Firewall: Blocks background app traffic so games stay on your direct telco route without VPN overhead. Best when your telco ping is already low & stable."
+                ) else tr(
+                    "ℹ️ Terowong VPS/WG: Melalukan trafik game terpilih melalui terowong WireGuard VPS/WARP. Sesuai untuk memintas laluan telco yang lag, jitter tinggi atau packet loss.",
+                    "ℹ️ VPS/WG Tunnel: Routes selected game traffic through your WireGuard VPS/WARP tunnel. Best for bypassing telco lag, high jitter, or packet loss."
+                ),
+                color = Color(0xFFE0E7FF),
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
         }
 
         if (!useDirectFirewall) {

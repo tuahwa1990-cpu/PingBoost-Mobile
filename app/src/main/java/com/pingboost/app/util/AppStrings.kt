@@ -1,5 +1,9 @@
 package com.pingboost.app.util
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 enum class AppLang(val code: String, val label: String) {
     MS("ms", "Bahasa Melayu"),
     EN("en", "English"),
@@ -64,4 +68,13 @@ fun getStrings(lang: AppLang): UiStrings = when (lang) {
         "发现新版本：", "分应用代理 (仅游戏)", "仅将勾选的游戏流量通过 WireGuard VPS 路由。",
         "悬浮延迟窗口", "在游戏画面上方实时显示延迟和抖动。"
     )
+}
+
+
+var currentAppLang by mutableStateOf(AppLang.MS)
+
+fun tr(ms: String, en: String, zh: String = en): String = when (currentAppLang) {
+    AppLang.MS -> ms
+    AppLang.ZH -> zh
+    else -> en
 }

@@ -216,6 +216,7 @@ fun NetBoostApp(
 
     var tab by remember { mutableIntStateOf(3) }
     var currentLang by remember { mutableStateOf(AppLang.fromCode(prefs.getString("app_lang", "ms"))) }
+    currentAppLang = currentLang
     val s = remember(currentLang) { getStrings(currentLang) }
 
     var selectedGame by remember { mutableStateOf(AppCatalog.defaultGames.first()) }
@@ -513,7 +514,7 @@ fun WireGuardVpsScreen(
                     Button(onClick = onTestGameRoute, modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00B8D4), contentColor = Color(0xFFFFFFFF))
                     ) {
-                        Text("Test Game Route")
+                        Text(tr("Uji Laluan Permainan", "Test Game Route"))
                     }
                     if (gameRouteResult.isNotEmpty()) {
                         Text(gameRouteResult, color = TextPrimary, fontSize = 12.sp)
@@ -547,7 +548,7 @@ fun WireGuardVpsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        "MTU & Keepalive Profile",
+                        tr("Profil MTU & Keepalive", "MTU & Keepalive Profile"),
                         color = TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
