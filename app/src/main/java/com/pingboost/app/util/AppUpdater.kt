@@ -180,6 +180,7 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.58" -> "• Mod Direct Game Firewall baharu: sekat aplikasi latar belakang (anti-bufferbloat) sambil membiarkan permainan ikut laluan terus telco tanpa penalti ping VPN\n• Suis pantas Direct Firewall vs Terowong VPS/WG terus pada kad 1-Klik Turbo Master Pro"
         "1.3.42" -> "• Tab Utama (VPS/WG) kini di tengah bar navigasi sebagai panel utama (Monitor di sebelah kanan)\n• Latar belakang aurora Cyber Neon lut sinar berwarna-warni di semua 5 panel\n• Reaktor Ping Booster bergerak, osiloskop kestabilan & ribon telemetri hidup"
         "1.3.41" -> "• Panel VPS/WG dijadikan paparan utama sebaik sahaja app dibuka\n• Tema baharu Cyber Neon Luxury berwarna-warni dengan latar aurora bergerak pada semua panel\n• Reaktor Ping Booster HUD berputar, radar sonar & graf gelombang kestabilan langsung ketika aktif"
         "1.3.40" -> "• Ikon aplikasi baharu NetBoost bertema futuristik (Meter Ping Neon + Kilat Turbo + Gelombang Isyarat)\n• Sokongan Adaptive Icon & Themed Icon Android moden"
