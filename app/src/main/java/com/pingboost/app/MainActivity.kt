@@ -331,7 +331,43 @@ fun NetBoostApp(
                         }
                     }
                 )
-                3 -> WireGuardVpsScreen(
+                3 -> {
+                    com.pingboost.app.ui.TurboMasterBridge.getWgConfig = { wgConfig }
+                    com.pingboost.app.ui.TurboMasterBridge.isWgActive = { isWgActive }
+                    com.pingboost.app.ui.TurboMasterBridge.isDnsActive = { isDnsActive }
+                    com.pingboost.app.ui.TurboMasterBridge.getSplitPackages = { splitPackages }
+                    com.pingboost.app.ui.TurboMasterBridge.getCandidateGamePackages = {
+                        (AppCatalog.defaultGames.map { it.packageName } + customPackages).distinct()
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onRegionSelected = { n, h, p ->
+                        selectedRegion = selectedRegion.copy(name = n, host = h, port = p)
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onUpdateWgConfig = { newCfg ->
+                        wgConfig = newCfg
+                        prefs.edit().putString("wg_config", newCfg).apply()
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onUpdateSplit = { en, pkgs ->
+                        splitEnabled = en
+                        splitPackages = pkgs
+                        prefs.edit().putBoolean("wg_split_enabled", en).putStringSet("wg_split_pkgs", pkgs).apply()
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onStopDnsVpn = {
+                        onToggleDnsVpn(false, selectedGame, selectedDns)
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onStartDnsVpn = {
+                        onToggleDnsVpn(true, selectedGame, selectedDns)
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onStartWireGuard = { cfg, pkgs ->
+                        onToggleWireGuard(true, cfg, if (pkgs.isNotEmpty()) pkgs else splitPackages)
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onStopAllVpn = {
+                        onToggleDnsVpn(false, selectedGame, selectedDns)
+                        onToggleWireGuard(false, wgConfig, emptySet())
+                    }
+                    com.pingboost.app.ui.TurboMasterBridge.onEnableOverlay = {
+                        if (!isOverlayActive) onToggleOverlay(true, selectedRegion)
+                    }
+                    WireGuardVpsScreen(
                     s = s, configText = wgConfig, isWgActive = isWgActive, errorMsg = wgError, reconnectStatus = reconnectStatus,
                     autoReconnectEnabled = autoReconnectEnabled,
                     onToggleAutoReconnect = { en ->
@@ -374,6 +410,7 @@ fun NetBoostApp(
                         }
                     }
                 )
+                }
                 4 -> SettingsScreen(s, currentLang) { newLang -> currentLang = newLang; prefs.edit().putString("app_lang", newLang.code).apply() }
             }
         }
@@ -453,6 +490,7 @@ fun WireGuardVpsScreen(
             Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
         }
         item { com.pingboost.app.ui.CyberBoostHeroCard() }
+                item { com.pingboost.app.ui.TurboMasterCard() }
                 item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
