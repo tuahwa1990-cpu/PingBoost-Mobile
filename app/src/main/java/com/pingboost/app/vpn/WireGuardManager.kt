@@ -187,7 +187,7 @@ PersistentKeepalive = 25"""
         customMtu: String? = null,
         customKeepalive: String? = null
     ): String {
-        val targetMtu = customMtu?.takeIf { it.isNotBlank() && it != "Auto" } ?: if (isCellular) "1320" else "1380"
+        val targetMtu = customMtu?.takeIf { it.isNotBlank() && it != "Auto" } ?: if (isCellular) "1280" else "1380"
         val targetKeepalive = customKeepalive?.takeIf { it.isNotBlank() && it != "Auto" } ?: if (isCellular) "15" else "25"
         val lines = normalizeConfigText(rawConfig).lines().toMutableList()
         var hasMtu = false
@@ -218,7 +218,7 @@ PersistentKeepalive = 25"""
         if (endpointHost.isBlank()) return false
         return try {
             val directRtt = measureQuickTcpOrUdpMs("1.1.1.1", 53, 350)
-            val tunnelRtt = measureQuickTcpOrUdpMs(endpointHost, 51820, 450)
+            val tunnelRtt = measureQuickTcpOrUdpMs(endpointHost, 2408, 450)
             if (directRtt != null && tunnelRtt != null) {
                 (tunnelRtt - directRtt) >= 25L && directRtt <= 35L
             } else {
@@ -299,7 +299,7 @@ PersistentKeepalive = 25"""
             val stopIntent = Intent(appContext, GameVpnService::class.java).apply {
                 action = GameVpnService.ACTION_STOP
             }
-            appContext.startService(stopIntent)
+            appContext.startService(stopIntent); try { appContext.stopService(Intent(appContext, com.pingboost.app.net.DirectGameFirewallService::class.java)) } catch (_: Exception) {}
         } catch (_: Exception) {
         }
     }

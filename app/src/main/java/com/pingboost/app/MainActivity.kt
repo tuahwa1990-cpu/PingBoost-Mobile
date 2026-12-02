@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
             com.pingboost.app.license.LicenseGateWrapper {
             NetBoostApp(
                 onToggleDnsVpn = { enable, game, dns ->
-                    if (enable) startDnsVpn(game, dns) else stopDnsVpn()
+                    if (enable) startDnsVpn(game, dns) else stopDnsVpn(); try { stopService(Intent(this, com.pingboost.app.net.DirectGameFirewallService::class.java)) } catch (_: Exception) {}
                 },
                 onToggleWireGuard = { enable, configText, splitPkgs ->
                     if (enable) run {
@@ -76,8 +76,8 @@ class MainActivity : ComponentActivity() {
                         if (!prefs.contains("wg_bypass_chrome")) {
                             prefs.edit().putBoolean("wg_bypass_chrome", true).apply()
                         }
-                        val useExclude = prefs.getBoolean("wg_use_exclude_mode", true)
-                        val bypassChrome = prefs.getBoolean("wg_bypass_chrome", true)
+                        val useExclude = false
+                        val bypassChrome = false
                         val mode = if (useExclude) SplitTunnelMode.EXCLUDE_SELECTED else SplitTunnelMode.INCLUDE_SELECTED
                         val pkgs = if (useExclude && bypassChrome) splitPkgs + setOf("com.android.chrome") else splitPkgs
                         startWireGuard(configText, pkgs, mode)
@@ -167,7 +167,7 @@ private suspend fun probeWireGuardEndpoint(
     } else {
         hostPort.substringBeforeLast(":", "")
     }
-    val port = hostPort.substringAfterLast(":", "51820").toIntOrNull() ?: 51820
+    val port = hostPort.substringAfterLast(":", "2408").toIntOrNull() ?: 2408
     if (host.isEmpty()) {
         return "VPS Aktif — $gamePkg masuk terowong VPS"
     }
