@@ -361,8 +361,9 @@ fun NetBoostApp(
                     com.pingboost.app.ui.TurboMasterBridge.onStartWireGuard = { cfg, pkgs ->
                         onToggleWireGuard(true, cfg, if (pkgs.isNotEmpty()) pkgs else splitPackages)
                     }
+                    val rebindAppCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
                     com.pingboost.app.ui.TurboMasterBridge.onRebindWireGuard = {
-                com.pingboost.app.vpn.WireGuardManager(applicationContext).instantEndpointRebind()
+                com.pingboost.app.vpn.WireGuardManager(rebindAppCtx).instantEndpointRebind()
             }
             com.pingboost.app.ui.TurboMasterBridge.onStopAllVpn = {
                         onToggleDnsVpn(false, selectedGame, selectedDns)
