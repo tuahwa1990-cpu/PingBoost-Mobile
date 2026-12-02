@@ -898,39 +898,130 @@ fun WireGuardVpsScreen(
                         Switch(checked = splitEnabled, onCheckedChange = onToggleSplit, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AccentRed))
                     }
                     if (splitEnabled) {
-                        HorizontalDivider(color = CardBorder)
-                        games.forEach { g ->
-                            val checked = splitPackages.contains(g.packageName)
-                            Row(Modifier.fillMaxWidth().clickable { onTogglePkg(g.packageName) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = checked, onCheckedChange = { onTogglePkg(g.packageName) }, colors = CheckboxDefaults.colors(checkedColor = AccentRed))
-                                Text(g.name, color = TextPrimary, fontSize = 13.sp)
-                            }
+                        val splitCtx = androidx.compose.ui.platform.LocalContext.current
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            com.pingboost.app.ui.GameCatalogStore.init(splitCtx)
                         }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            var customPkgInputText by remember { mutableStateOf("") }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                        var showAddSplitDialog by remember { mutableStateOf(false) }
+                        val visibleSplitGames = games.filter { it.packageName !in com.pingboost.app.ui.GameCatalogStore.hiddenPackages }
+
+                        HorizontalDivider(color = CardBorder)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { showAddSplitDialog = true },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF00E676),
+                                    contentColor = Color(0xFF060814)
+                                ),
+                                shape = RoundedCornerShape(10.dp)
                             ) {
-                                OutlinedTextField(
-                                    value = customPkgInputText,
-                                    onValueChange = { customPkgInputText = it.trim() },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    placeholder = { Text("com.contoh.app", fontSize = 12.sp) }
+                                androidx.compose.material3.Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Default.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Button(
-                                    onClick = {
-                                        if (customPkgInputText.isNotBlank()) {
-                                            onAddCustomPkg(customPkgInputText)
-                                            customPkgInputText = ""
-                                        }
-                                    }
+                                Spacer(Modifier.width(4.dp))
+                                Text(tr("Tambah Game", "Add Game"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (com.pingboost.app.ui.GameCatalogStore.hiddenPackages.isNotEmpty()) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { com.pingboost.app.ui.GameCatalogStore.restoreAll(splitCtx) },
+                                    shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("+ App", fontSize = 12.sp)
+                                    Text(tr("Pulih", "Restore"), fontSize = 12.sp, color = TextPrimary)
                                 }
                             }
+                        }
+
+                        visibleSplitGames.forEach { g ->
+                            val checked = splitPackages.contains(g.packageName)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onTogglePkg(g.packageName) }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { onTogglePkg(g.packageName) },
+                                    colors = CheckboxDefaults.colors(checkedColor = AccentRed)
+                                )
+                                Text(
+                                    text = g.name,
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                androidx.compose.material3.IconButton(
+                                    onClick = {
+                                        if (checked) onTogglePkg(g.packageName)
+                                        com.pingboost.app.ui.GameCatalogStore.hideGame(splitCtx, g.packageName)
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = androidx.compose.material.icons.Icons.Default.Delete,
+                                        contentDescription = tr("Hapus", "Remove"),
+                                        tint = Color(0xFFFF5252),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        var customPkgInputText by remember { mutableStateOf("") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = customPkgInputText,
+                                onValueChange = { customPkgInputText = it.trim() },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                placeholder = { Text(tr("com.contoh.game", "com.example.game"), fontSize = 12.sp) }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    if (customPkgInputText.isNotBlank()) {
+                                        if (customPkgInputText in com.pingboost.app.ui.GameCatalogStore.hiddenPackages) {
+                                            val remain = com.pingboost.app.ui.GameCatalogStore.hiddenPackages - customPkgInputText
+                                            com.pingboost.app.ui.GameCatalogStore.restoreAll(splitCtx)
+                                            remain.forEach { com.pingboost.app.ui.GameCatalogStore.hideGame(splitCtx, it) }
+                                        }
+                                        onAddCustomPkg(customPkgInputText)
+                                        customPkgInputText = ""
+                                    }
+                                }
+                            ) {
+                                Text(tr("+ Tambah", "+ Add"), fontSize = 12.sp)
+                            }
+                        }
+
+                        if (showAddSplitDialog) {
+                            com.pingboost.app.ui.AddInstalledGameDialog(
+                                existingPackages = visibleSplitGames.map { it.packageName }.toSet(),
+                                onDismiss = { showAddSplitDialog = false },
+                                onSelectPackage = { pkg ->
+                                    if (pkg in com.pingboost.app.ui.GameCatalogStore.hiddenPackages) {
+                                        val remain = com.pingboost.app.ui.GameCatalogStore.hiddenPackages - pkg
+                                        com.pingboost.app.ui.GameCatalogStore.restoreAll(splitCtx)
+                                        remain.forEach { com.pingboost.app.ui.GameCatalogStore.hideGame(splitCtx, it) }
+                                    }
+                                    onAddCustomPkg(pkg)
+                                    showAddSplitDialog = false
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -943,8 +1034,8 @@ fun WireGuardVpsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Auto Reconnect", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Automatically reconnect WireGuard VPS if the tunnel drops unexpectedly", color = TextMuted, fontSize = 12.sp)
+                        Text(tr("Sambung Semula Automatik", "Auto Reconnect"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(tr("Sambung semula WireGuard VPS secara automatik jika terowong terputus", "Automatically reconnect WireGuard VPS if the tunnel drops unexpectedly"), color = TextMuted, fontSize = 12.sp)
                     }
                     Switch(
                         checked = autoReconnectEnabled,

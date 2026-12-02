@@ -635,7 +635,7 @@ private fun HudMetricTile(
 }
 
 @Composable
-private fun AddInstalledGameDialog(
+fun AddInstalledGameDialog(
     existingPackages: Set<String>,
     onDismiss: () -> Unit,
     onSelectPackage: (String) -> Unit
