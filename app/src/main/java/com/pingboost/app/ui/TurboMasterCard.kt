@@ -162,7 +162,7 @@ fun TurboMasterCard() {
         }
     }
 
-    val anyActive = TurboMasterBridge.isWgActive() || TurboMasterBridge.isDnsActive() || DirectFirewallState.isActive
+    val anyActive = DirectFirewallState.isActive
     val accent = AppAppearanceStore.activeTheme.accent
 
     val phaseLabels = if (useDirectFirewall) {
@@ -234,7 +234,7 @@ fun TurboMasterCard() {
                     currentPhase = 4
                     statusText = "Fasa 4/5: Mengunci Direct Game Firewall (sekat aplikasi latar belakang)..."
                     if (TurboMasterBridge.isDnsActive() || TurboMasterBridge.isWgActive()) {
-                        TurboMasterBridge.onStopAllVpn()
+                        if (!TurboMasterBridge.isWgActive()) { TurboMasterBridge.onStopAllVpn() }
                         delay(300L)
                     }
 
