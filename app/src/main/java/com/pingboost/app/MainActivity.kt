@@ -943,14 +943,14 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Text(s.settingsTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
         item {
-            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+            Card(colors = CardDefaults.cardColors(Color(0xD8141036)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.4.dp, Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFFA855F7), Color(0xFFFF1E8A))), RoundedCornerShape(16.dp))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
                             Text(s.updateTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             Text("${s.currentVersion}: v$currentVer", color = TextMuted, fontSize = 12.sp)
                         }
-                        Icon(Icons.Default.SystemUpdate, null, tint = AccentRed)
+                        Icon(Icons.Default.SystemUpdate, null, tint = Color(0xFF00E5FF))
                     }
                     if (statusText != null) Text(statusText!!, color = if (updateInfo?.hasUpdate == true) AccentGreen else TextMuted, fontSize = 13.sp)
                     val notesToShow = updateInfo?.releaseNotes?.takeIf { it.isNotBlank() }
@@ -975,7 +975,7 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                                     isChecking = false
                                 }
                             },
-                            enabled = !isChecking && !isDownloading, colors = ButtonDefaults.buttonColors(AccentRed)
+                            enabled = !isChecking && !isDownloading, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF), contentColor = Color(0xFF060814))
                         ) { Text(if (isChecking) s.checking else s.checkUpdate, color = Color.White) }
                         if (updateInfo?.hasUpdate == true && !isDownloading) {
                             Button(
@@ -994,19 +994,78 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                 }
             }
         }
-        item { Text(s.languageLabel, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        items(AppLang.entries) { lang ->
-            val sel = lang == currentLang
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (sel) Color(0xD81B1242) else CardDark)
-                    .border(1.dp, if (sel) AccentRed else CardBorder, RoundedCornerShape(12.dp)).clickable { onSelectLang(lang) }.padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xD8141036), Color(0xD81E1242), Color(0xD80A1F38))
+                        )
+                    )
+                    .border(
+                        1.4.dp,
+                        Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFF00E676), Color(0xFFFFD600))),
+                        RoundedCornerShape(18.dp)
+                    )
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(lang.label, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                if (sel) Icon(Icons.Default.CheckCircle, null, tint = AccentRed)
+                Text(
+                    text = "BAHASA APLIKASI",
+                    color = Color(0xFF00E5FF),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val langDots = listOf(Color(0xFF00E5FF), Color(0xFF00E676), Color(0xFFFFD600))
+                    AppLang.values().forEachIndexed { idx, lang ->
+                        val sel = lang == currentLang
+                        val dot = langDots[idx % langDots.size]
+                        val shortLabel = when (lang.code.lowercase()) {
+                            "ms", "my" -> "Melayu"
+                            "en" -> "English"
+                            else -> "中文"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (sel) dot.copy(alpha = 0.22f) else Color(0x7709061B))
+                                .border(
+                                    width = if (sel) 1.4.dp else 0.8.dp,
+                                    color = if (sel) dot else Color(0x558B5CF6),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { onSelectLang(lang) }
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(dot)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = shortLabel,
+                                color = if (sel) Color.White else Color(0xFFCBBEE6),
+                                fontSize = 11.sp,
+                                fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
-    
         item { com.pingboost.app.ui.SettingsAppearanceCard() }
         item { com.pingboost.app.ui.SettingsLicenseDeviceCard() }
         item { com.pingboost.app.ui.SettingsSystemBoostCard() }
