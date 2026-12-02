@@ -310,7 +310,27 @@ fun NetBoostApp(
                         selectedRegion = selectedRegion.copy(name = newName, host = newHost, port = newPort)
                     }
                 )
-                2 -> OptimizationScreen(s, selectedGame, selectedRegion, selectedDns, AppCatalog.dnsOptions, isDnsActive, isOverlayActive, ping, jitter, history, { d -> selectedDns = d; if (isDnsActive) onToggleDnsVpn(true, selectedGame, d) }, { onToggleDnsVpn(it, selectedGame, selectedDns) }, { onToggleOverlay(it, selectedRegion) })
+                2 -> com.pingboost.app.ui.MonitorProScreen(
+                    gameName = selectedGame.name,
+                    regionName = selectedRegion.name,
+                    regionHost = selectedRegion.host,
+                    regionPort = selectedRegion.port,
+                    isDnsActive = isDnsActive,
+                    isWgActive = isWgActive,
+                    isOverlayActive = isOverlayActive,
+                    ping = ping,
+                    jitter = jitter,
+                    history = history,
+                    onToggleDns = { onToggleDnsVpn(it, selectedGame, selectedDns) },
+                    onToggleOverlay = { onToggleOverlay(it, selectedRegion) },
+                    onPickDnsPrimary = { primaryIp ->
+                        val matched = AppCatalog.dnsOptions.firstOrNull { it.toString().contains(primaryIp) }
+                        if (matched != null) {
+                            selectedDns = matched
+                            if (isDnsActive) onToggleDnsVpn(true, selectedGame, matched)
+                        }
+                    }
+                )
                 3 -> WireGuardVpsScreen(
                     s = s, configText = wgConfig, isWgActive = isWgActive, errorMsg = wgError, reconnectStatus = reconnectStatus,
                     autoReconnectEnabled = autoReconnectEnabled,
