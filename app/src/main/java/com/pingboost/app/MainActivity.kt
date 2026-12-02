@@ -976,154 +976,6 @@ fun WireGuardVpsScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        var customPkgInputText by remember { mutableStateOf("") }
-                        val allInstalledApps = remember(splitCtx) {
-                            try {
-                                val pm = splitCtx.packageManager
-                                pm.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
-                                    .filter { app ->
-                                        app.packageName != splitCtx.packageName &&
-                                            pm.getLaunchIntentForPackage(app.packageName) != null
-                                    }
-                                    .map { app ->
-                                        val label = try {
-                                            pm.getApplicationLabel(app).toString()
-                                        } catch (_: Exception) {
-                                            app.packageName
-                                        }
-                                        label to app.packageName
-                                    }
-                                    .sortedBy { it.first.lowercase() }
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                        }
-
-                        val qRaw = customPkgInputText.trim().lowercase()
-                        val qNoSpace = qRaw.replace(" ", "")
-                        val matchingApps = remember(qRaw, allInstalledApps) {
-                            if (qRaw.isEmpty()) emptyList()
-                            else allInstalledApps.filter { (label, pkg) ->
-                                val l = label.lowercase()
-                                l.contains(qRaw) ||
-                                    l.replace(" ", "").contains(qNoSpace) ||
-                                    pkg.lowercase().contains(qNoSpace)
-                            }.take(8)
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = customPkgInputText,
-                                onValueChange = { customPkgInputText = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(
-                                    color = Color.White,
-                                    fontSize = 13.sp
-                                ),
-                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    cursorColor = Color(0xFF00E5FF),
-                                    focusedBorderColor = Color(0xFF00E5FF),
-                                    unfocusedBorderColor = Color(0xFF6B5CE7),
-                                    focusedPlaceholderColor = Color(0xFF9AA4C7),
-                                    unfocusedPlaceholderColor = Color(0xFF9AA4C7)
-                                ),
-                                placeholder = {
-                                    Text(
-                                        tr("Cari app / game (cth: freefire)...", "Search app / game (e.g. freefire)..."),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    val targetPkg = when {
-                                        matchingApps.isNotEmpty() && !customPkgInputText.contains(".") -> matchingApps.first().second
-                                        customPkgInputText.isNotBlank() -> customPkgInputText.trim()
-                                        else -> ""
-                                    }
-                                    if (targetPkg.isNotBlank()) {
-                                        if (targetPkg in com.pingboost.app.ui.GameCatalogStore.hiddenPackages) {
-                                            val remain = com.pingboost.app.ui.GameCatalogStore.hiddenPackages - targetPkg
-                                            com.pingboost.app.ui.GameCatalogStore.restoreAll(splitCtx)
-                                            remain.forEach { com.pingboost.app.ui.GameCatalogStore.hideGame(splitCtx, it) }
-                                        }
-                                        if (visibleSplitGames.any { it.packageName == targetPkg }) {
-                                            if (!splitPackages.contains(targetPkg)) onTogglePkg(targetPkg)
-                                        } else {
-                                            onAddCustomPkg(targetPkg)
-                                        }
-                                        customPkgInputText = ""
-                                    }
-                                }
-                            ) {
-                                Text(tr("+ Tambah", "+ Add"), fontSize = 12.sp)
-                            }
-                        }
-
-                        if (qRaw.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            if (matchingApps.isEmpty()) {
-                                Text(
-                                    text = tr("Tiada aplikasi terpasang ditemui: $customPkgInputText", "No installed app found: $customPkgInputText"),
-                                    color = TextMuted,
-                                    fontSize = 11.sp
-                                )
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    matchingApps.forEach { (appLabel, appPkg) ->
-                                        val alreadyListed = visibleSplitGames.any { it.packageName == appPkg }
-                                        val isCheckedNow = splitPackages.contains(appPkg)
-                                        Card(
-                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF161B33)),
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    if (appPkg in com.pingboost.app.ui.GameCatalogStore.hiddenPackages) {
-                                                        val remain = com.pingboost.app.ui.GameCatalogStore.hiddenPackages - appPkg
-                                                        com.pingboost.app.ui.GameCatalogStore.restoreAll(splitCtx)
-                                                        remain.forEach { com.pingboost.app.ui.GameCatalogStore.hideGame(splitCtx, it) }
-                                                    }
-                                                    if (alreadyListed) {
-                                                        if (!isCheckedNow) onTogglePkg(appPkg)
-                                                    } else {
-                                                        onAddCustomPkg(appPkg)
-                                                    }
-                                                    customPkgInputText = ""
-                                                }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(appLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                                    Text(appPkg, color = Color(0xFF9AA4C7), fontSize = 10.sp)
-                                                }
-                                                Text(
-                                                    text = if (isCheckedNow) tr("Aktif", "Active") else tr("+ Pilih", "+ Pick"),
-                                                    color = if (isCheckedNow) Color(0xFF00E676) else Color(0xFF00E5FF),
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         if (showAddSplitDialog) {
                             com.pingboost.app.ui.AddInstalledGameDialog(
                                 existingPackages = visibleSplitGames.map { it.packageName }.toSet(),
@@ -1134,7 +986,11 @@ fun WireGuardVpsScreen(
                                         com.pingboost.app.ui.GameCatalogStore.restoreAll(splitCtx)
                                         remain.forEach { com.pingboost.app.ui.GameCatalogStore.hideGame(splitCtx, it) }
                                     }
-                                    onAddCustomPkg(pkg)
+                                    if (visibleSplitGames.any { it.packageName == pkg }) {
+                                        if (!splitPackages.contains(pkg)) onTogglePkg(pkg)
+                                    } else {
+                                        onAddCustomPkg(pkg)
+                                    }
                                     showAddSplitDialog = false
                                 }
                             )

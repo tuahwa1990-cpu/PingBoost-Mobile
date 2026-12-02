@@ -642,83 +642,192 @@ fun AddInstalledGameDialog(
 ) {
     val ctx = LocalContext.current
     val pm = ctx.packageManager
-    val installedApps = remember(existingPackages) {
-        try {
-            pm.getInstalledApplications(PackageManager.GET_META_DATA)
-                .filter { app ->
-                    (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 &&
-                        app.packageName != ctx.packageName &&
-                        app.packageName !in existingPackages &&
-                        pm.getLaunchIntentForPackage(app.packageName) != null
-                }
-                .map { app -> app.packageName to pm.getApplicationLabel(app).toString() }
-                .sortedBy { it.second.lowercase() }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
+    var showAllApps by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xCC060410))
-            .clickable { onDismiss() }
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 460.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xF5150F34))
-                .border(1.4.dp, Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFFFF1E8A))), RoundedCornerShape(18.dp))
-                .clickable(enabled = false) {}
-                .padding(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(tr("Tambah Game / Aplikasi", "Add Game / App"), color = Color(0xFF00E5FF), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Close, null, tint = Color.White)
+    val scannedItems = remember(ctx) {
+        val pkgKeywords = listOf(
+            "game", "moonton", "mobile.legends", "freefire", "garena", "pubg",
+            "tencent.ig", "krafton", "activision", "callofduty", "supercell",
+            "roblox", "mojang", "minecraft", "mihoyo", "hoyoverse", "riotgames",
+            "levelinfinite", "netease", "netmarble", "gameloft", "konami",
+            "ea.gp", "epicgames", "blizzard", "niantic", "nexon", "kurogame",
+            "lilith", "yostar", "bandainamco", "capcom", "sega", "ubisoft",
+            "nintendo", "miniclip", "innersloth", "kitkagames", "sybo", "kiloo",
+            "playrix", "com.king.", "zynga", "rockstargames", "com2us",
+            "smilegate", "devsisters", "vng.mlbb", "vng.pubg", "vnggames",
+            "dts.freefire", "proximabeta", "carx", "asphalt", "efootball",
+            "fifa", "wildrift", "honorofkings", "farlight", "standoff",
+            "bloodstrike", "arenabreakout", "deltaforce"
+        )
+        val labelKeywords = listOf(
+            "mobile legends", "mlbb", "free fire", "pubg", "call of duty",
+            "codm", "genshin", "honkai", "roblox", "minecraft", "clash",
+            "brawl stars", "honor of kings", "efootball", "fc mobile",
+            "wild rift", "valorant", "stumble guys", "among us",
+            "subway surfers", "asphalt", "wuthering", "blood strike",
+            "delta force", "arena breakout", "farlight", "standoff", "chess"
+        )
+
+        val appMap = LinkedHashMap<String, android.content.pm.ApplicationInfo>()
+        try {
+            val mainIntent = android.content.Intent(android.content.Intent.ACTION_MAIN, null).apply {
+                addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            }
+            pm.queryIntentActivities(mainIntent, 0).forEach { ri ->
+                val ai = ri.activityInfo?.applicationInfo
+                if (ai != null && ai.packageName != ctx.packageName) {
+                    appMap[ai.packageName] = ai
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            if (installedApps.isEmpty()) {
-                Text(tr("Tiada aplikasi tambahan ditemui.", "No additional apps found."), color = Color(0xFFCBBEE6), fontSize = 12.sp)
+        } catch (_: Exception) {}
+
+        try {
+            pm.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA).forEach { ai ->
+                if (ai.packageName != ctx.packageName && pm.getLaunchIntentForPackage(ai.packageName) != null) {
+                    appMap.putIfAbsent(ai.packageName, ai)
+                }
+            }
+        } catch (_: Exception) {}
+
+        appMap.values.map { ai ->
+            val label = try {
+                pm.getApplicationLabel(ai).toString()
+            } catch (_: Exception) {
+                ai.packageName
+            }
+            val pkgLow = ai.packageName.lowercase()
+            val lblLow = label.lowercase()
+            val isCatGame = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                ai.category == android.content.pm.ApplicationInfo.CATEGORY_GAME
+            @Suppress("DEPRECATION")
+            val isFlagGame = (ai.flags and android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0
+            val isGame = isCatGame || isFlagGame ||
+                pkgKeywords.any { pkgLow.contains(it) } ||
+                labelKeywords.any { lblLow.contains(it) }
+            Triple(label, ai.packageName, isGame)
+        }.sortedWith(compareByDescending<Triple<String, String, Boolean>> { it.third }.thenBy { it.first.lowercase() })
+    }
+
+    val gamesList = remember(scannedItems) { scannedItems.filter { it.third } }
+    val displayList = if (showAllApps) scannedItems else gamesList
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF10152A),
+        titleContentColor = Color.White,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = tr("Pilih Game Dalam Telefon", "Select Games on Phone"),
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (!showAllApps) Color(0xFF00E676) else Color(0xFF1B2240))
+                            .clickable { showAllApps = false }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tr("Game (${gamesList.size})", "Games (${gamesList.size})"),
+                            color = if (!showAllApps) Color(0xFF060814) else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (showAllApps) Color(0xFF00E5FF) else Color(0xFF1B2240))
+                            .clickable { showAllApps = true }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tr("Semua App (${scannedItems.size})", "All Apps (${scannedItems.size})"),
+                            color = if (showAllApps) Color(0xFF060814) else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        },
+        text = {
+            if (displayList.isEmpty()) {
+                Text(
+                    text = tr(
+                        "Tiada game dikesan secara automatik. Tekan tab 'Semua App' di atas untuk pilih mana-mana aplikasi.",
+                        "No games detected automatically. Tap 'All Apps' above to select any installed app."
+                    ),
+                    color = Color(0xFFB8C2E0),
+                    fontSize = 12.sp
+                )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(installedApps) { (pkg, label) ->
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(displayList.size) { idx ->
+                        val (appLabel, appPkg, _) = displayList[idx]
+                        val alreadyInList = appPkg in existingPackages
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x8820164A))
-                                .clickable { onSelectPackage(pkg) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .background(Color(0xFF18203D))
+                                .clickable { onSelectPackage(appPkg) }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text(pkg, color = Color(0xFFAFA2D4), fontSize = 10.sp, maxLines = 1)
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = appLabel,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = appPkg,
+                                    color = Color(0xFF9AA4C7),
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
-                            Icon(Icons.Default.Add, null, tint = Color(0xFF00E676), modifier = Modifier.size(18.dp))
+                            Text(
+                                text = if (alreadyInList) tr("Sedia Ada", "Added") else tr("+ Tambah", "+ Add"),
+                                color = if (alreadyInList) Color(0xFF00E676) else Color(0xFF00E5FF),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
             }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(tr("Tutup", "Close"), color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold)
+            }
         }
-    }
+    )
 }
 
-/**
- * Bar pengurusan buang/pulih game yang disuntik terus ke dalam panel Utama (VPS/WG).
- */
-@Composable
 fun VpsGameManagerCard(games: List<GameItem>) {
     val ctx = LocalContext.current
     GameCatalogStore.init(ctx)
