@@ -998,7 +998,7 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
         items(AppLang.entries) { lang ->
             val sel = lang == currentLang
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (sel) Color(0xFF2B1218) else CardDark)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (sel) Color(0xD81B1242) else CardDark)
                     .border(1.dp, if (sel) AccentRed else CardBorder, RoundedCornerShape(12.dp)).clickable { onSelectLang(lang) }.padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1006,7 +1006,13 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                 if (sel) Icon(Icons.Default.CheckCircle, null, tint = AccentRed)
             }
         }
-    }
+    
+        item { com.pingboost.app.ui.SettingsLicenseDeviceCard() }
+        item { com.pingboost.app.ui.SettingsSystemBoostCard() }
+        item { com.pingboost.app.ui.SettingsDataResetCard() }
+        item { com.pingboost.app.ui.SettingsAboutCard() }
+        item { Spacer(Modifier.height(20.dp)) }
+}
 }
 
 @Composable
