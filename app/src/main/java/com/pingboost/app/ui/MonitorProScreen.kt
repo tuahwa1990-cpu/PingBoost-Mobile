@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -332,7 +331,6 @@ fun MonitorProScreen(
                 )
             }
 
-            // Kad 1: Status Enjin, Permainan & Suis Pantas
             item {
                 Column(
                     modifier = Modifier
@@ -390,19 +388,17 @@ fun MonitorProScreen(
                             Text("Floating Ping Overlay", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text("Papar gelembung ping & jitter di atas game", color = Color(0xFFCBBEE6), fontSize = 10.sp)
                         }
-                    }
-                    com.pingboost.app.ui.OverlayMetricSelectorRow()
                         Switch(
                             checked = isOverlayActive,
                             onCheckedChange = onToggleOverlay,
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color(0xFF00E5FF))
                         )
                     }
-                    com.pingboost.app.ui.OverlayMetricSelectorRow()
+
+                    OverlayMetricSelectorRow()
                 }
             }
 
-            // Kad 2: Graf Osiloskop Telemetri Penuh
             item {
                 val liveColor = when {
                     ping <= 0L -> Color(0xFF00E5FF)
@@ -448,7 +444,6 @@ fun MonitorProScreen(
                         }
                     }
 
-                    // Graf Neon Bergradien + Garis Ambang 50ms & 100ms
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -462,7 +457,6 @@ fun MonitorProScreen(
                         val pts = if (visibleHistory.isNotEmpty()) visibleHistory else listOf(ping.coerceAtLeast(1L))
                         val maxVal = (pts.maxOrNull() ?: 100L).coerceAtLeast(120L).toFloat()
 
-                        // Garis ambang 50ms (Hijau) & 100ms (Kuning)
                         val y50 = h - (50f / maxVal) * (h * 0.85f) - h * 0.08f
                         val y100 = h - (100f / maxVal) * (h * 0.85f) - h * 0.08f
                         drawLine(Color(0x4400E676), Offset(0f, y50), Offset(w, y50), strokeWidth = 1.5f)
@@ -510,7 +504,6 @@ fun MonitorProScreen(
                         MetricMiniBox("JITTER", "${jitter}ms", Color(0xFFFF1E8A), Modifier.weight(1f))
                     }
 
-                    // Butang Ujian Kestabilan 5 Saat (Burst Test)
                     Button(
                         onClick = { runBurstTest() },
                         enabled = !burstRunning,
@@ -548,7 +541,6 @@ fun MonitorProScreen(
                 }
             }
 
-            // Kad 3: Penanda Aras DNS Automatik + Custom DNS
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
