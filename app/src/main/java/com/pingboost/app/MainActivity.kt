@@ -490,6 +490,22 @@ fun WireGuardVpsScreen(
             Text(s.vpsDesc, color = TextMuted, fontSize = 13.sp)
         }
         item { com.pingboost.app.ui.CyberBoostHeroCard() }
+        item {
+            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(s.wgStatus, color = TextMuted, fontSize = 12.sp)
+                        Text(if (isWgActive) s.connected else s.disconnected, color = if (isWgActive) AccentGreen else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        if (!reconnectStatus.isNullOrBlank()) {
+                            Text(reconnectStatus, color = AccentGreen, fontSize = 12.sp)
+                        }
+                    }
+                    Button(onClick = { onToggleWg(!isWgActive) }, colors = ButtonDefaults.buttonColors(if (isWgActive) Color(0xFF2E141B) else AccentRed)) {
+                        Text(if (isWgActive) s.disconnect else s.connectVps, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
                 item { com.pingboost.app.ui.TurboMasterCard() }
                 item {
             Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
@@ -863,22 +879,6 @@ fun WireGuardVpsScreen(
             }
         }
 
-        item {
-            Card(colors = CardDefaults.cardColors(CardDark), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, if (isWgActive) AccentGreen else CardBorder, RoundedCornerShape(16.dp))) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(s.wgStatus, color = TextMuted, fontSize = 12.sp)
-                        Text(if (isWgActive) s.connected else s.disconnected, color = if (isWgActive) AccentGreen else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        if (!reconnectStatus.isNullOrBlank()) {
-                            Text(reconnectStatus, color = AccentGreen, fontSize = 12.sp)
-                        }
-                    }
-                    Button(onClick = { onToggleWg(!isWgActive) }, colors = ButtonDefaults.buttonColors(if (isWgActive) Color(0xFF2E141B) else AccentRed)) {
-                        Text(if (isWgActive) s.disconnect else s.connectVps, color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
         if (!errorMsg.isNullOrBlank()) {
             item {
                 Card(colors = CardDefaults.cardColors(Color(0xFF3B1219)), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {

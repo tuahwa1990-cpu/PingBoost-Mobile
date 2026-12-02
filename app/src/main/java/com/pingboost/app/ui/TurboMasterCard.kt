@@ -445,8 +445,12 @@ fun TurboMasterCard() {
                 enabled = !running,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (useDirectFirewall) Color(0xFF00E5FF) else Color(0xFF00E676),
-                    contentColor = Color(0xFF060814)
+                    containerColor = when {
+                        (if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()) -> Color(0xFFE53935)
+                        useDirectFirewall -> Color(0xFF00E5FF)
+                        else -> Color(0xFF00E676)
+                    },
+                    contentColor = if (if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()) Color.White else Color(0xFF060814)
                 ),
                 shape = RoundedCornerShape(50)
             ) {
@@ -455,6 +459,7 @@ fun TurboMasterCard() {
                 Text(
                     text = when {
                         running -> "Menyelaras Fasa $currentPhase/5..."
+                        (if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()) -> "Diaktifkan"
                         useDirectFirewall -> "Aktifkan Direct Firewall (1-Klik)"
                         else -> "Aktifkan VPS/WG Master (1-Klik)"
                     },
