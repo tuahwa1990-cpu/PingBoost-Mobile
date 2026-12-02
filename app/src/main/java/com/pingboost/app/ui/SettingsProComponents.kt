@@ -1,5 +1,7 @@
 package com.pingboost.app.ui
 
+import com.pingboost.app.util.tr
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -89,14 +91,14 @@ fun SettingsLicenseDeviceCard() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "PROFIL LESEN & PERANTI",
+                text = tr("PROFIL LESEN & PERANTI", "LICENSE & DEVICE PROFILE"),
                 color = Color(0xFF00E5FF),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace
             )
             Text(
-                text = "${status.planLabel} · Baki ${status.daysRemaining}h",
+                text = tr("${status.planLabel} · Baki ${status.daysRemaining}h", "${status.planLabel} · ${status.daysRemaining}d left"),
                 color = Color(0xFF00E676),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -146,7 +148,7 @@ fun SettingsLicenseDeviceCard() {
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = if (copied) "Disalin" else "Salin",
+                    text = if (copied) tr("Disalin", "Copied") else tr("Salin", "Copy"),
                     color = if (copied) Color(0xFF00E676) else Color(0xFF00E5FF),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -158,7 +160,7 @@ fun SettingsLicenseDeviceCard() {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SettingsMiniInfo("Peranti", deviceModel, Color(0xFFDCD3F5), Modifier.weight(1.3f))
+            SettingsMiniInfo(tr("Peranti", "Device"), deviceModel, Color(0xFFDCD3F5), Modifier.weight(1.3f))
             SettingsMiniInfo("Android", "v${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})", Color(0xFF00E5FF), Modifier.weight(1f))
         }
     }
@@ -191,7 +193,7 @@ fun SettingsSystemBoostCard() {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "PENGOPTIMUMAN SISTEM & ANTI-KILL",
+            text = tr("PENGOPTIMUMAN SISTEM & ANTI-KILL", "SYSTEM OPTIMIZATION & ANTI-KILL"),
             color = Color(0xFF00E5FF),
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -201,9 +203,9 @@ fun SettingsSystemBoostCard() {
         SettingsActionRow(
             icon = Icons.Default.BatteryChargingFull,
             iconTint = if (batteryIgnored) Color(0xFF00E676) else Color(0xFFFFD600),
-            title = "Bebas Sekatan Bateri (Latar Belakang)",
-            subtitle = if (batteryIgnored) "Aktif · VPS/WG tidak dimatikan oleh sistem" else "Ketuk untuk elak Android menutup VPS semasa bermain",
-            badgeText = if (batteryIgnored) "AKTIF" else "TETAPKAN",
+            title = tr("Bebas Sekatan Bateri (Latar Belakang)", "Unrestricted Battery (Background)"),
+            subtitle = if (batteryIgnored) tr("Aktif · VPS/WG tidak dimatikan oleh sistem", "Active · VPS/WG won't be killed by system") else tr("Ketuk untuk elak Android menutup VPS semasa bermain", "Tap to prevent Android from closing VPS while gaming"),
+            badgeText = if (batteryIgnored) tr("AKTIF", "ACTIVE") else tr("TETAPKAN", "SET"),
             badgeColor = if (batteryIgnored) Color(0xFF00E676) else Color(0xFFFFD600),
             onClick = {
                 try {
@@ -213,10 +215,10 @@ fun SettingsSystemBoostCard() {
                         }
                         ctx.startActivity(intent)
                         batteryIgnored = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
-                        actionMsg = "Pilih NetBoost -> Unrestricted / Tidak Dihadkan."
+                        actionMsg = tr("Pilih NetBoost -> Unrestricted / Tidak Dihadkan.", "Select NetBoost -> Unrestricted.")
                     }
                 } catch (_: Exception) {
-                    actionMsg = "Buka Tetapan -> Aplikasi -> NetBoost -> Bateri -> Unrestricted."
+                    actionMsg = tr("Buka Tetapan -> Aplikasi -> NetBoost -> Bateri -> Unrestricted.", "Open Settings -> Apps -> NetBoost -> Battery -> Unrestricted.")
                 }
             }
         )
@@ -224,15 +226,15 @@ fun SettingsSystemBoostCard() {
         SettingsActionRow(
             icon = Icons.Default.VpnKey,
             iconTint = Color(0xFF00E5FF),
-            title = "Tetapan VPN Sistem (Always-On)",
-            subtitle = "Kunci sambungan WireGuard NetBoost supaya kekal hidup",
-            badgeText = "BUKA",
+            title = tr("Tetapan VPN Sistem (Always-On)", "System VPN Settings (Always-On)"),
+            subtitle = tr("Kunci sambungan WireGuard NetBoost supaya kekal hidup", "Lock NetBoost WireGuard connection to stay active"),
+            badgeText = tr("BUKA", "OPEN"),
             badgeColor = Color(0xFF00E5FF),
             onClick = {
                 try {
                     ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) {
-                    actionMsg = "Tidak dapat membuka Tetapan VPN secara terus."
+                    actionMsg = tr("Tidak dapat membuka Tetapan VPN secara terus.", "Unable to open VPN Settings directly.")
                 }
             }
         )
@@ -240,15 +242,15 @@ fun SettingsSystemBoostCard() {
         SettingsActionRow(
             icon = Icons.Default.SettingsEthernet,
             iconTint = Color(0xFFA855F7),
-            title = "Tetapan Rangkaian & Private DNS",
-            subtitle = "Semak sambungan Wi-Fi / 5G atau Private DNS peranti",
-            badgeText = "BUKA",
+            title = tr("Tetapan Rangkaian & Private DNS", "Network & Private DNS Settings"),
+            subtitle = tr("Semak sambungan Wi-Fi / 5G atau Private DNS peranti", "Check Wi-Fi / 5G connection or device Private DNS"),
+            badgeText = tr("BUKA", "OPEN"),
             badgeColor = Color(0xFFA855F7),
             onClick = {
                 try {
                     ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) {
-                    actionMsg = "Tidak dapat membuka Tetapan Rangkaian."
+                    actionMsg = tr("Tidak dapat membuka Tetapan Rangkaian.", "Unable to open Network Settings.")
                 }
             }
         )
@@ -256,17 +258,17 @@ fun SettingsSystemBoostCard() {
         SettingsActionRow(
             icon = Icons.Default.DeleteSweep,
             iconTint = Color(0xFFFF1E8A),
-            title = "Kosongkan Cache Aplikasi",
-            subtitle = "Buang fail sementara tanpa memadam lesen atau konfigurasi",
-            badgeText = "BERSIH",
+            title = tr("Kosongkan Cache Aplikasi", "Clear App Cache"),
+            subtitle = tr("Buang fail sementara tanpa memadam lesen atau konfigurasi", "Remove temporary files without deleting license or config"),
+            badgeText = tr("BERSIH", "CLEAN"),
             badgeColor = Color(0xFFFF1E8A),
             onClick = {
                 try {
                     ctx.cacheDir?.deleteRecursively()
                     ctx.externalCacheDir?.deleteRecursively()
-                    actionMsg = "Cache NetBoost berjaya dibersihkan."
+                    actionMsg = tr("Cache NetBoost berjaya dibersihkan.", "NetBoost cache cleared successfully.")
                 } catch (_: Exception) {
-                    actionMsg = "Cache sudah bersih."
+                    actionMsg = tr("Cache sudah bersih.", "Cache is already clean.")
                 }
             }
         )
@@ -292,14 +294,14 @@ fun SettingsDataResetCard() {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "PENGURUSAN KATALOG & DATA",
+            text = tr("PENGURUSAN KATALOG & DATA", "CATALOG & DATA MANAGEMENT"),
             color = Color(0xFFFFD600),
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace
         )
         Text(
-            text = "Pulihkan semua permainan dan wilayah yang pernah dibuang kepada senarai asal.",
+            text = tr("Pulihkan semua permainan dan wilayah yang pernah dibuang kepada senarai asal.", "Restore all previously removed games and regions to default."),
             color = Color(0xFFCBBEE6),
             fontSize = 11.sp
         )
@@ -307,7 +309,7 @@ fun SettingsDataResetCard() {
             onClick = {
                 GameCatalogStore.restoreAll(ctx)
                 RegionCatalogStore.restoreAll(ctx)
-                feedback = "Semua senarai Game & Wilayah telah dipulihkan."
+                feedback = tr("Semua senarai Game & Wilayah telah dipulihkan.", "All Game & Region lists have been restored.")
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2B2058)),
@@ -315,7 +317,7 @@ fun SettingsDataResetCard() {
         ) {
             Icon(Icons.Default.Refresh, null, tint = Color(0xFFFFD600), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Pulih Semua Game & Wilayah", color = Color(0xFFFFD600), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Text(tr("Pulih Semua Game & Wilayah", "Restore All Games & Regions"), color = Color(0xFFFFD600), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
         if (feedback.isNotEmpty()) {
             Text(feedback, color = Color(0xFF00E676), fontSize = 11.sp)
@@ -339,7 +341,7 @@ fun SettingsAboutCard() {
         Column {
             Text("NetBoost Cyber Engine Pro", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             Text(
-                text = "WireGuard VPS • RRC+DSCP • Auto Dual-Path • Lesen ECDSA P-256",
+                text = tr("WireGuard VPS • RRC+DSCP • Auto Dual-Path • Lesen ECDSA P-256", "WireGuard VPS • RRC+DSCP • Auto Dual-Path • ECDSA P-256 License"),
                 color = Color(0xFFAFA2D4),
                 fontSize = 10.sp
             )
@@ -426,7 +428,7 @@ fun SettingsAppearanceCard() {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "TEMA & GAYA TULISAN",
+            text = tr("TEMA & GAYA TULISAN", "THEME & FONT STYLE"),
             color = AppAppearanceStore.activeTheme.accent,
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -434,7 +436,7 @@ fun SettingsAppearanceCard() {
         )
 
         // Pilihan Tema Warna (5 Tema)
-        Text("Pilih Tema Latar & Aksen", color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Pilih Tema Latar & Aksen", "Choose Background & Accent Theme"), color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -467,12 +469,12 @@ fun SettingsAppearanceCard() {
         }
 
         // Pilihan Gaya Tulisan
-        Text("Gaya Tulisan (Font)", color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Gaya Tulisan (Font)", "Font Style"), color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("sans" to "Moden", "mono" to "Siber", "serif" to "Klasik").forEach { (id, lbl) ->
+            listOf("sans" to tr("Moden", "Modern"), "mono" to tr("Siber", "Cyber"), "serif" to tr("Klasik", "Classic")).forEach { (id, lbl) ->
                 val sel = id == activeFontId
                 SimpleOptionPill(
                     label = lbl,
@@ -485,12 +487,12 @@ fun SettingsAppearanceCard() {
         }
 
         // Pilihan Saiz Tulisan
-        Text("Saiz Tulisan", color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Saiz Tulisan", "Font Size"), color = Color(0xFFDCD3F5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("small" to "Kecil", "normal" to "Normal", "large" to "Besar").forEach { (id, lbl) ->
+            listOf("small" to tr("Kecil", "Small"), "normal" to "Normal", "large" to tr("Besar", "Large")).forEach { (id, lbl) ->
                 val sel = id == activeScaleId
                 SimpleOptionPill(
                     label = lbl,

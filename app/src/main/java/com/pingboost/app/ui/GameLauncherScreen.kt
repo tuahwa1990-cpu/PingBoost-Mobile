@@ -1,5 +1,7 @@
 package com.pingboost.app.ui
 
+import com.pingboost.app.util.tr
+
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -148,12 +150,12 @@ private fun readNetworkSummary(context: Context): String {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
         when {
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi Aktif"
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Data SIM 4G/5G"
-            else -> "Rangkaian Aktif"
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> tr("Wi-Fi Aktif", "Wi-Fi Active")
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> tr("Data SIM 4G/5G", "4G/5G SIM Data")
+            else -> tr("Rangkaian Aktif", "Active Network")
         }
     } catch (_: Exception) {
-        "Rangkaian Aktif"
+        tr("Rangkaian Aktif", "Active Network")
     }
 }
 
@@ -218,7 +220,7 @@ fun GameLauncherScreen(
     )
 
     val pingGrade = when {
-        ping <= 0L -> "SEDIA"
+        ping <= 0L -> tr("SEDIA", "READY")
         ping < 38L -> "S+"
         ping < 65L -> "S"
         ping < 95L -> "A"
@@ -259,8 +261,8 @@ fun GameLauncherScreen(
                         val statusTxt = when {
                             isWgMode && ping > 0 -> "VPS WG • ${ping}ms"
                             isVpnActive && ping > 0 -> "BOOST • ${ping}ms"
-                            isVpnActive -> "BOOST AKTIF"
-                            else -> "SEDIA"
+                            isVpnActive -> tr("BOOST AKTIF", "BOOST ACTIVE")
+                            else -> tr("SEDIA", "READY")
                         }
                         Text(
                             text = statusTxt,
@@ -295,13 +297,13 @@ fun GameLauncherScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isWgMode) "WireGuard VPS Aktif" else "Enjin Boost Aktif",
+                                text = if (isWgMode) tr("WireGuard VPS Aktif", "WireGuard VPS Active") else tr("Enjin Boost Aktif", "Boost Engine Active"),
                                 color = Color(0xFF00E676),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Penghalaan Permainan • Gred $pingGrade",
+                                text = tr("Penghalaan Permainan • Gred $pingGrade", "Game Routing • Grade $pingGrade"),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -311,7 +313,7 @@ fun GameLauncherScreen(
                             onClick = onStop,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF1E8A))
                         ) {
-                            Text("Henti", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(tr("Henti", "Stop"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }
@@ -345,7 +347,7 @@ fun GameLauncherScreen(
                     ) {
                         HudMetricTile(
                             title = "Live Ping",
-                            value = if (ping > 0) "${ping}ms (J:${jitter}ms)" else "Mengukur...",
+                            value = if (ping > 0) "${ping}ms (J:${jitter}ms)" else tr("Mengukur...", "Measuring..."),
                             accent = pingColor,
                             modifier = Modifier.weight(1f)
                         )
@@ -355,12 +357,12 @@ fun GameLauncherScreen(
                             else -> Color(0xFF00E676)
                         }
                         val tempLabel = when {
-                            batteryTemp >= 42f -> "Panas"
-                            batteryTemp >= 38f -> "Suam"
-                            else -> "Sejuk"
+                            batteryTemp >= 42f -> tr("Panas", "Hot")
+                            batteryTemp >= 38f -> tr("Suam", "Warm")
+                            else -> tr("Sejuk", "Cool")
                         }
                         HudMetricTile(
-                            title = "Suhu Bateri",
+                            title = tr("Suhu Bateri", "Battery Temp"),
                             value = String.format(java.util.Locale.US, "%.1f°C · %s", batteryTemp, tempLabel),
                             accent = tempColor,
                             modifier = Modifier.weight(1f)
@@ -371,13 +373,13 @@ fun GameLauncherScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         HudMetricTile(
-                            title = "RAM Peranti",
+                            title = tr("RAM Peranti", "Device RAM"),
                             value = ramText,
                             accent = Color(0xFFA855F7),
                             modifier = Modifier.weight(1f)
                         )
                         HudMetricTile(
-                            title = "Rangkaian",
+                            title = tr("Rangkaian", "Network"),
                             value = netText,
                             accent = Color(0xFF00E5FF),
                             modifier = Modifier.weight(1f)
@@ -394,7 +396,7 @@ fun GameLauncherScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Floating Ping HUD", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Papar bacaan ping terapung semasa bermain", color = Color(0xFFCBBEE6), fontSize = 10.sp)
+                            Text(tr("Papar bacaan ping terapung semasa bermain", "Show floating ping overlay while gaming"), color = Color(0xFFCBBEE6), fontSize = 10.sp)
                         }
                         Switch(
                             checked = isOverlayActive,
@@ -416,7 +418,7 @@ fun GameLauncherScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Permainan Saya (${visibleGames.size})",
+                        text = tr("Permainan Saya (${visibleGames.size})", "My Games (${visibleGames.size})"),
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -434,7 +436,7 @@ fun GameLauncherScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Refresh, null, tint = Color(0xFFFFD600), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Pulih", color = Color(0xFFFFD600), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(tr("Pulih", "Restore"), color = Color(0xFFFFD600), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -449,7 +451,7 @@ fun GameLauncherScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Add, null, tint = Color(0xFF00E5FF), modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("Tambah", color = Color(0xFF00E5FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(tr("Tambah", "Add"), color = Color(0xFF00E5FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -521,7 +523,7 @@ fun GameLauncherScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (installed) "Terpasang" else "Belum dipasang",
+                                text = if (installed) tr("Terpasang", "Installed") else tr("Belum dipasang", "Not installed"),
                                 color = if (installed) Color(0xFF00E676) else Color(0xFFAFA2D4),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -543,7 +545,7 @@ fun GameLauncherScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Buang Game",
+                            contentDescription = tr("Buang Game", "Remove Game"),
                             tint = Color(0xFFFF5252),
                             modifier = Modifier.size(18.dp)
                         )
@@ -560,12 +562,12 @@ fun GameLauncherScreen(
                             val launchIntent = pm.getLaunchIntentForPackage(game.packageName)
                             if (launchIntent != null) {
                                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                launchFeedback = "Boost aktif! Melancarkan ${game.name}..."
+                                launchFeedback = tr("Boost aktif! Melancarkan ${game.name}...", "Boost active! Launching ${game.name}...")
                                 try {
                                     ctx.startActivity(launchIntent)
                                 } catch (_: Exception) {}
                             } else {
-                                launchFeedback = "Boost & penghalaan diaktifkan untuk ${game.name}."
+                                launchFeedback = tr("Boost & penghalaan diaktifkan untuk ${game.name}.", "Boost & routing enabled for ${game.name}.")
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = accent),
@@ -579,7 +581,7 @@ fun GameLauncherScreen(
                         )
                         Spacer(Modifier.width(2.dp))
                         Text(
-                            text = if (installed) "Main" else "Boost",
+                            text = if (installed) tr("Main", "Play") else "Boost",
                             color = Color.Black,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -679,14 +681,14 @@ private fun AddInstalledGameDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Tambah Game / Aplikasi", color = Color(0xFF00E5FF), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(tr("Tambah Game / Aplikasi", "Add Game / App"), color = Color(0xFF00E5FF), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.Close, null, tint = Color.White)
                 }
             }
             Spacer(Modifier.height(8.dp))
             if (installedApps.isEmpty()) {
-                Text("Tiada aplikasi tambahan ditemui.", color = Color(0xFFCBBEE6), fontSize = 12.sp)
+                Text(tr("Tiada aplikasi tambahan ditemui.", "No additional apps found."), color = Color(0xFFCBBEE6), fontSize = 12.sp)
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(installedApps) { (pkg, label) ->
@@ -740,20 +742,20 @@ fun VpsGameManagerCard(games: List<GameItem>) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Urus / Buang Game Tidak Diperlukan",
+                    text = tr("Urus / Buang Game Tidak Diperlukan", "Manage / Remove Unwanted Games"),
                     color = Color(0xFFFFD600),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = if (expanded) "Ketuk ikon sampah untuk buang daripada VPS/WG & tab Game" else "Ketuk untuk buang atau pulih senarai game (${games.size} aktif)",
+                    text = if (expanded) tr("Ketuk ikon sampah untuk buang daripada VPS/WG & tab Game", "Tap trash icon to remove from VPS/WG & Game tab") else tr("Ketuk untuk buang atau pulih senarai game (${games.size} aktif)", "Tap to remove or restore game list (${games.size} active)"),
                     color = Color(0xFFCBBEE6),
                     fontSize = 10.sp
                 )
             }
             if (GameCatalogStore.hiddenPackages.isNotEmpty()) {
                 Text(
-                    text = "Pulih Semua",
+                    text = tr("Pulih Semua", "Restore All"),
                     color = Color(0xFF00E5FF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -795,7 +797,7 @@ fun VpsGameManagerCard(games: List<GameItem>) {
                     ) {
                         Icon(Icons.Default.Delete, null, tint = Color(0xFFFF5252), modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text("Buang", color = Color(0xFFFF5252), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Buang", "Remove"), color = Color(0xFFFF5252), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

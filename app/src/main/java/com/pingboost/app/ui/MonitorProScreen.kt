@@ -1,5 +1,7 @@
 package com.pingboost.app.ui
 
+import com.pingboost.app.util.tr
+
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -232,7 +234,7 @@ fun MonitorProScreen(
     fun runDnsBenchmark(autoSelectFastest: Boolean) {
         if (dnsScanning) return
         dnsScanning = true
-        dnsBanner = "Menguji kelajuan semua pelayan DNS..."
+        dnsBanner = tr("Menguji kelajuan semua pelayan DNS...", "Testing speed of all DNS servers...")
         scope.launch {
             val res = coroutineScope {
                 allDns.map { d -> async { d.primary to probeDnsLatency(d.primary) } }.awaitAll().toMap()
@@ -245,12 +247,12 @@ fun MonitorProScreen(
                 if (best != null) {
                     CustomDnsStore.selectPrimary(ctx, best.primary)
                     onPickDnsPrimary(best.primary)
-                    dnsBanner = "DNS terpantas dipilih: ${best.name} (${res[best.primary]}ms)"
+                    dnsBanner = tr("DNS terpantas dipilih: ${best.name} (${res[best.primary]}ms)", "Fastest DNS selected: ${best.name} (${res[best.primary]}ms)")
                 } else {
-                    dnsBanner = "Ujian selesai. Tiada DNS bertindak balas."
+                    dnsBanner = tr("Ujian selesai. Tiada DNS bertindak balas.", "Test complete. No DNS responded.")
                 }
             } else {
-                dnsBanner = "Ujian DNS selesai."
+                dnsBanner = tr("Ujian DNS selesai.", "DNS test complete.")
             }
             dnsScanning = false
         }
@@ -270,8 +272,8 @@ fun MonitorProScreen(
             if (samples.isEmpty()) {
                 burstVerdict = BurstVerdict(
                     minMs = 0, avgMs = 0, p99Ms = 0, jitterMs = 0, lossPct = 100,
-                    title = "TIADA SAMBUNGAN",
-                    detail = "Pelayan wilayah tidak bertindak balas. Semak internet atau tukar wilayah.",
+                    title = tr("TIADA SAMBUNGAN", "NO CONNECTION"),
+                    detail = tr("Pelayan wilayah tidak bertindak balas. Semak internet atau tukar wilayah.", "Region server not responding. Check internet or switch region."),
                     color = Color(0xFFFF5252)
                 )
             } else {
@@ -286,20 +288,20 @@ fun MonitorProScreen(
                 burstVerdict = when {
                     lossV == 0 && avgV < 45L && jitV < 12L -> BurstVerdict(
                         minV, avgV, p99V, jitV, lossV,
-                        "SEDIA RANKED (S+)",
-                        "Laluan sangat stabil tanpa packet loss. Sedia untuk perlawanan kompetitif.",
+                        tr("SEDIA RANKED (S+)", "RANKED READY (S+)"),
+                        tr("Laluan sangat stabil tanpa packet loss. Sedia untuk perlawanan kompetitif.", "Very stable route with zero packet loss. Ready for competitive play."),
                         Color(0xFF00E676)
                     )
                     lossV == 0 && avgV < 80L && jitV < 25L -> BurstVerdict(
                         minV, avgV, p99V, jitV, lossV,
-                        "STABIL (GRED S)",
-                        "Kestabilan baik. Kekalkan RRC+DSCP aktif untuk kurangkan micro-spike.",
+                        tr("STABIL (GRED S)", "STABLE (GRADE S)"),
+                        tr("Kestabilan baik. Kekalkan RRC+DSCP aktif untuk kurangkan micro-spike.", "Good stability. Keep RRC+DSCP active to reduce micro-spikes."),
                         Color(0xFF00E5FF)
                     )
                     else -> BurstVerdict(
                         minV, avgV, p99V, jitV, lossV,
-                        "SPIKE DIKESAN · AKTIFKAN VPS/DUAL-PATH",
-                        "Jitter atau packet loss tinggi dikesan. Aktifkan Terowong VPS/WG dan Dual-Path.",
+                        tr("SPIKE DIKESAN · AKTIFKAN VPS/DUAL-PATH", "SPIKE DETECTED · ENABLE VPS/DUAL-PATH"),
+                        tr("Jitter atau packet loss tinggi dikesan. Aktifkan Terowong VPS/WG dan Dual-Path.", "High jitter or packet loss detected. Enable VPS/WG Tunnel and Dual-Path."),
                         Color(0xFFFFD600)
                     )
                 }
@@ -324,7 +326,7 @@ fun MonitorProScreen(
             item {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Monitor & Prestasi Pro",
+                    text = tr("Pantau & Prestasi Pro", "Monitor & Performance Pro"),
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -356,7 +358,7 @@ fun MonitorProScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(gameName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Wilayah: $regionName", color = Color(0xFF00E5FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Wilayah: $regionName", "Region: $regionName"), color = Color(0xFF00E5FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Switch(
                             checked = isDnsActive,
@@ -386,7 +388,7 @@ fun MonitorProScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Floating Ping Overlay", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Papar gelembung ping & jitter di atas game", color = Color(0xFFCBBEE6), fontSize = 10.sp)
+                            Text(tr("Papar gelembung ping & jitter di atas game", "Show ping & jitter bubble over games"), color = Color(0xFFCBBEE6), fontSize = 10.sp)
                         }
                         Switch(
                             checked = isOverlayActive,
@@ -423,7 +425,7 @@ fun MonitorProScreen(
                     ) {
                         Column {
                             Text("LIVE TELEMETRY OSCILLOSCOPE", color = Color(0xFF00E5FF), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
-                            Text(if (ping > 0) "$ping ms" else "Mengukur...", color = liveColor, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                            Text(if (ping > 0) "$ping ms" else tr("Mengukur...", "Measuring..."), color = liveColor, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                         }
                         Box(
                             modifier = Modifier
@@ -512,7 +514,7 @@ fun MonitorProScreen(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = if (burstRunning) "Menjalankan Burst Test 5 Saat..." else "Uji Kestabilan 5 Saat (Burst Test)",
+                            text = if (burstRunning) tr("Menjalankan Burst Test 5 Saat...", "Running 5s Burst Test...") else tr("Uji Kestabilan 5 Saat (Burst Test)", "5s Stability Test (Burst Test)"),
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -547,7 +549,7 @@ fun MonitorProScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Penanda Aras DNS Pro", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("Penanda Aras DNS Pro", "DNS Pro Benchmark"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -559,7 +561,7 @@ fun MonitorProScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Add, null, tint = Color(0xFF00E5FF), modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Tambah DNS", color = Color(0xFF00E5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Tambah DNS", "Add DNS"), color = Color(0xFF00E5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -572,7 +574,7 @@ fun MonitorProScreen(
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        text = if (dnsScanning) "Menguji Kelajuan DNS..." else "Uji & Pilih DNS Terpantas (1-Klik)",
+                        text = if (dnsScanning) tr("Menguji Kelajuan DNS...", "Testing DNS Speed...") else tr("Uji & Pilih DNS Terpantas (1-Klik)", "Test & Pick Fastest DNS (1-Click)"),
                         color = Color.Black,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -612,7 +614,7 @@ fun MonitorProScreen(
                         .clickable {
                             CustomDnsStore.selectPrimary(ctx, dns.primary)
                             onPickDnsPrimary(dns.primary)
-                            dnsBanner = "DNS aktif ditukar kepada ${dns.name} (${dns.primary})"
+                            dnsBanner = tr("DNS aktif ditukar kepada ${dns.name} (${dns.primary})", "Active DNS switched to ${dns.name} (${dns.primary})")
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -721,21 +723,21 @@ private fun AddCustomDnsDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Tambah DNS Khas", color = Color(0xFF00E5FF), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(tr("Tambah DNS Khas", "Add Custom DNS"), color = Color(0xFF00E5FF), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.Close, null, tint = Color.White)
                 }
             }
-            DnsInputField("Nama DNS (cth: NextDNS Gaming)", name) { name = it }
-            DnsInputField("Primary IP (cth: 45.90.28.0)", primary) { primary = it }
-            DnsInputField("Secondary IP (pilihan)", secondary) { secondary = it }
+            DnsInputField(tr("Nama DNS (cth: NextDNS Gaming)", "DNS Name (e.g. NextDNS Gaming)"), name) { name = it }
+            DnsInputField(tr("Primary IP (cth: 45.90.28.0)", "Primary IP (e.g. 45.90.28.0)"), primary) { primary = it }
+            DnsInputField(tr("Secondary IP (pilihan)", "Secondary IP (optional)"), secondary) { secondary = it }
 
             Button(
                 onClick = { if (primary.isNotBlank()) onAdd(name, primary, secondary) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E676))
             ) {
-                Text("Simpan & Uji DNS", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                Text(tr("Simpan & Uji DNS", "Save & Test DNS"), color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
             }
         }
     }

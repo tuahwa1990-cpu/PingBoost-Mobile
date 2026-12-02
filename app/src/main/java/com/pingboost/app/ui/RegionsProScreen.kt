@@ -1,5 +1,7 @@
 package com.pingboost.app.ui
 
+import com.pingboost.app.util.tr
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -245,7 +247,7 @@ fun RegionsProScreen(
     fun runScan(autoPickFastest: Boolean) {
         if (scanning) return
         scanning = true
-        statusBanner = "Mengimbas ping semua wilayah secara serentak..."
+        statusBanner = tr("Mengimbas ping semua wilayah secara serentak...", "Scanning all region pings simultaneously...")
         scope.launch {
             val results = coroutineScope {
                 allVisibleNodes.map { node ->
@@ -261,12 +263,12 @@ fun RegionsProScreen(
                     val st = results[best.id]!!
                     RegionCatalogStore.selectNode(ctx, best.id)
                     onSelectHostPort(best.name, best.host, best.port)
-                    statusBanner = "Wilayah terpantas dipilih: ${best.name} (${st.avgMs}ms · Gred ${st.grade})"
+                    statusBanner = tr("Wilayah terpantas dipilih: ${best.name} (${st.avgMs}ms · Gred ${st.grade})", "Fastest region selected: ${best.name} (${st.avgMs}ms · Grade ${st.grade})")
                 } else {
-                    statusBanner = "Imbasan selesai. Tiada pelayan bertindak balas."
+                    statusBanner = tr("Imbasan selesai. Tiada pelayan bertindak balas.", "Scan complete. No servers responded.")
                 }
             } else {
-                statusBanner = "Imbasan selesai untuk ${allVisibleNodes.size} wilayah."
+                statusBanner = tr("Imbasan selesai untuk ${allVisibleNodes.size} wilayah.", "Scan complete for ${allVisibleNodes.size} regions.")
             }
             scanning = false
         }
@@ -304,7 +306,7 @@ fun RegionsProScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Game Regions Pro",
+                        text = tr("Wilayah Pelayan Pro", "Game Regions Pro"),
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -322,7 +324,7 @@ fun RegionsProScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Refresh, null, tint = Color(0xFFFFD600), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(3.dp))
-                                    Text("Pulih", color = Color(0xFFFFD600), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(tr("Pulih", "Restore"), color = Color(0xFFFFD600), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -337,7 +339,7 @@ fun RegionsProScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Add, null, tint = Color(0xFF00E5FF), modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(2.dp))
-                                Text("Tambah", color = Color(0xFF00E5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(tr("Tambah", "Add"), color = Color(0xFF00E5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -430,7 +432,7 @@ fun RegionsProScreen(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = if (scanning) "Mengimbas Semua Wilayah..." else "Imbas & Pilih Terpantas (1-Klik)",
+                            text = if (scanning) tr("Mengimbas Semua Wilayah...", "Scanning All Regions...") else tr("Imbas & Pilih Terpantas (1-Klik)", "Scan & Pick Fastest (1-Click)"),
                             color = Color.Black,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -507,7 +509,7 @@ fun RegionsProScreen(
                         .clickable {
                             RegionCatalogStore.selectNode(ctx, node.id)
                             onSelectHostPort(node.name, node.host, node.port)
-                            statusBanner = "Wilayah ditukar kepada ${node.name}"
+                            statusBanner = tr("Wilayah ditukar kepada ${node.name}", "Region switched to ${node.name}")
                         }
                         .padding(horizontal = 12.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -554,7 +556,7 @@ fun RegionsProScreen(
                         )
                         if (st != null && st.avgMs > 0L) {
                             Text(
-                                text = "Gred ${st.grade} • Jitter ${st.jitterMs}ms • Loss ${st.lossPct}%",
+                                text = tr("Gred ${st.grade} • Jitter ${st.jitterMs}ms • Loss ${st.lossPct}%", "Grade ${st.grade} • Jitter ${st.jitterMs}ms • Loss ${st.lossPct}%"),
                                 color = pingColor,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -637,15 +639,15 @@ private fun AddCustomRegionDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Tambah Pelayan Wilayah", color = Color(0xFF00E5FF), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(tr("Tambah Pelayan Wilayah", "Add Region Server"), color = Color(0xFF00E5FF), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.Close, null, tint = Color.White)
                 }
             }
 
-            RegionInputBox(label = "Nama Wilayah (cth: VPS SG Saya)", value = name, onChange = { name = it })
-            RegionInputBox(label = "IP / Domain (cth: 188.114.97.1)", value = host, onChange = { host = it })
-            RegionInputBox(label = "Port TCP (lalai 443)", value = port, onChange = { port = it })
+            RegionInputBox(label = tr("Nama Wilayah (cth: VPS SG Saya)", "Region Name (e.g. My SG VPS)"), value = name, onChange = { name = it })
+            RegionInputBox(label = tr("IP / Domain (cth: 188.114.97.1)", "IP / Domain (e.g. 188.114.97.1)"), value = host, onChange = { host = it })
+            RegionInputBox(label = tr("Port TCP (lalai 443)", "TCP Port (default 443)"), value = port, onChange = { port = it })
 
             Button(
                 onClick = {
@@ -656,7 +658,7 @@ private fun AddCustomRegionDialog(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E676))
             ) {
-                Text("Simpan & Pantau", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                Text(tr("Simpan & Pantau", "Save & Monitor"), color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
             }
         }
     }
