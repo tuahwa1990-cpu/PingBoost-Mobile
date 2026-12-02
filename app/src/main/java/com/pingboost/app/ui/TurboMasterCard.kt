@@ -53,6 +53,7 @@ import com.pingboost.app.net.DirectFirewallState
 import com.pingboost.app.net.DirectGameFirewallService
 import com.pingboost.app.util.tr
 import com.pingboost.app.net.NetBoostProEngine
+import com.pingboost.app.net.NetBoostUltraEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -140,45 +141,79 @@ fun TurboMasterCard() {
     RegionCatalogStore.init(ctx)
     CustomDnsStore.init(ctx)
 
+    // 0 = Direct Firewall, 1 = Auto-Route Pintar, 2 = Terowong VPS/WG
+    var routeMode by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
     var currentPhase by remember { mutableIntStateOf(0) }
-    var useDirectFirewall by remember { mutableStateOf(true) }
-    var statusText by remember { mutableStateOf(tr("Direct Firewall: Sekat aplikasi latar belakang (anti-bufferbloat) sambil kekalkan game ikut laluan terus telco (~31ms).", "Direct Firewall: Blocks background apps (anti-bufferbloat) while keeping games on your direct telco route (~31ms).")) }
+    var statusText by remember {
+        mutableStateOf(
+            tr(
+                "Direct Firewall: Sekat aplikasi latar belakang (anti-bufferbloat) sambil kekalkan game ikut laluan terus telco (~31ms).",
+                "Direct Firewall: Blocks background apps (anti-bufferbloat) while keeping games on your direct telco route (~31ms)."
+            )
+        )
+    }
     var summaryLine by remember { mutableStateOf("") }
 
     var zeroBufferbloatOn by remember { mutableStateOf(false) }
     var ecsSeaDnsOn by remember { mutableStateOf(false) }
+    var udpOnlyGameMode by remember { mutableStateOf(false) }
+    var wifiLowLatencyOn by remember { mutableStateOf(true) }
+    var autoBoostGameOn by remember { mutableStateOf(NetBoostUltraEngine.autoBoostEnabled) }
     var pendingDirectGames by remember { mutableStateOf(emptySet<String>()) }
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { res ->
         if (res.resultCode == Activity.RESULT_OK && pendingDirectGames.isNotEmpty()) {
-            DirectGameFirewallService.start(ctx, pendingDirectGames)
+            DirectGameFirewallService.start(ctx, pendingDirectGames, udpOnlyGameMode)
+            if (wifiLowLatencyOn) {
+                NetBoostUltraEngine.acquireWifiLowLatencyLock(ctx)
+                NetBoostUltraEngine.startInstantFailoverWatcher(ctx) { alert ->
+                    statusText = alert
+                }
+            }
             currentPhase = 5
-            statusText = tr("DIRECT FIREWALL AKTIF! ${pendingDirectGames.size} game pada laluan terus; aplikasi latar belakang disekat.", "DIRECT FIREWALL ACTIVE! ${pendingDirectGames.size} games on direct route; background apps blocked.")
-            summaryLine = "Direct Game Firewall • ${pendingDirectGames.size} Game Bypass • RRC+DSCP ON"
+            statusText = tr(
+                "DIRECT FIREWALL AKTIF! ${pendingDirectGames.size} game dilindungi; aplikasi latar belakang disekat.",
+                "DIRECT FIREWALL ACTIVE! ${pendingDirectGames.size} games protected; background apps blocked."
+            )
+            summaryLine = "Direct Firewall • ${pendingDirectGames.size} Game • MTU ${NetBoostUltraEngine.discoveredMtu}"
         } else {
-            statusText = tr("Kebenaran VPN diperlukan untuk mengaktifkan Direct Game Firewall.", "VPN permission is required to enable Direct Game Firewall.")
+            statusText = tr(
+                "Kebenaran VPN diperlukan untuk mengaktifkan Direct Game Firewall.",
+                "VPN permission is required to enable Direct Game Firewall."
+            )
         }
     }
 
-    val anyActive = DirectFirewallState.isActive
+    val isCurrentModeActive = when (routeMode) {
+        0 -> DirectFirewallState.isActive
+        2 -> TurboMasterBridge.isWgActive()
+        else -> DirectFirewallState.isActive || TurboMasterBridge.isWgActive()
+    }
+    val anyActive = DirectFirewallState.isActive || TurboMasterBridge.isWgActive()
     val accent = AppAppearanceStore.activeTheme.accent
 
-    val phaseLabels = if (useDirectFirewall) {
-        listOf(
-            tr("1. Imbas Wilayah Terpantas", "1. Scan Fastest Region"),
-            tr("2. Kesan Game & Senarai Putih (Direct Bypass)", "2. Detect Games & Whitelist (Direct Bypass)"),
-            tr("3. Aktifkan RRC+DSCP & Auto Dual-Path", "3. Enable RRC+DSCP & Auto Dual-Path"),
-            tr("4. Kunci Direct Game Firewall (Sekat Latar Belakang)", "4. Lock Direct Game Firewall (Block Background)"),
-            tr("5. Sahkan Ping Laluan Terus & Floating HUD", "5. Verify Direct Route Ping & Floating HUD")
+    val phaseLabels = when (routeMode) {
+        0 -> listOf(
+            tr("1. Imbas Wilayah & Path MTU", "1. Scan Region & Path MTU"),
+            tr("2. Kesan Game & Senarai Putih", "2. Detect Games & Whitelist"),
+            tr("3. Kunci Wi-Fi Low-Latency & RRC+DSCP", "3. Lock Wi-Fi Low-Latency & RRC+DSCP"),
+            tr("4. Kunci Direct Firewall (${if (udpOnlyGameMode) "UDP Sahaja" else "Direct"})", "4. Lock Direct Firewall (${if (udpOnlyGameMode) "UDP Only" else "Direct"})"),
+            tr("5. Sahkan Ping & Floating HUD", "5. Verify Ping & Floating HUD")
         )
-    } else {
-        listOf(
+        1 -> listOf(
+            tr("1. Uji Perbandingan Telco vs VPS (2s)", "1. Compare Telco vs VPS Route (2s)"),
+            tr("2. Kira Path MTU & Kestabilan Jitter", "2. Measure Path MTU & Jitter Stability"),
+            tr("3. Kunci Wi-Fi Low-Latency & Failover SIM", "3. Lock Wi-Fi Low-Latency & SIM Failover"),
+            tr("4. Aktifkan Laluan Terpantas Automatik", "4. Engage Fastest Route Automatically"),
+            tr("5. Sahkan Internet & Floating HUD", "5. Verify Live Internet & Floating HUD")
+        )
+        else -> listOf(
             tr("1. Imbas Wilayah Terpantas", "1. Scan Fastest Region"),
             tr("2. Sahkan Konfigurasi Asal & Split Game", "2. Verify Base Config & Split Game"),
-            tr("3. Aktifkan RRC+DSCP & Auto Dual-Path", "3. Enable RRC+DSCP & Auto Dual-Path"),
+            tr("3. Kunci Wi-Fi Low-Latency & RRC+DSCP", "3. Lock Wi-Fi Low-Latency & RRC+DSCP"),
             tr("4. Clean Restart & Kunci WireGuard VPS/WG", "4. Clean Restart & Lock WireGuard VPS/WG"),
             tr("5. Semak Internet Sebenar (Auto-Rollback)", "5. Verify Real Internet (Auto-Rollback)")
         )
@@ -186,8 +221,12 @@ fun TurboMasterCard() {
 
     fun launchTurboMaster() {
         if (running) return
-        if (!useDirectFirewall && TurboMasterBridge.getWgConfig().isBlank()) {
-            statusText = tr("Konfigurasi VPS/WARP belum ada. Tekan 'Auto-Setup Penuh 1-Klik' di bawah atau guna mod Direct Firewall.", "No VPS/WARP config found. Tap '1-Click Full Auto-Setup' below or use Direct Firewall mode.")
+        val hasWgCfg = TurboMasterBridge.getWgConfig().isNotBlank()
+        if (routeMode == 2 && !hasWgCfg) {
+            statusText = tr(
+                "Konfigurasi VPS/WARP belum ada. Tekan 'Auto-Setup Penuh 1-Klik' di bawah atau guna mod Direct Firewall / Auto-Route.",
+                "No VPS/WARP config found. Tap '1-Click Full Auto-Setup' below or use Direct Firewall / Auto-Route mode."
+            )
             return
         }
 
@@ -197,8 +236,9 @@ fun TurboMasterCard() {
 
         scope.launch {
             try {
-                // FASA 1: Imbas Wilayah Terpantas
-                statusText = tr("Fasa 1/5: Mengimbas Wilayah terpantas...", "Phase 1/5: Scanning fastest region...")
+                // FASA 1: Imbas Wilayah & Dynamic Path MTU Discovery
+                statusText = tr("Fasa 1/5: Mengimbas Wilayah & mengira Path MTU...", "Phase 1/5: Scanning Regions & discovering Path MTU...")
+                val bestMtu = NetBoostUltraEngine.discoverOptimalPathMtu(ctx)
                 val visibleRegions = RegionCatalogStore.defaultNodes.filter { it.id !in RegionCatalogStore.hiddenIds } + RegionCatalogStore.customNodes
                 val regPair = coroutineScope {
                     visibleRegions.map { r -> async { r to tmProbeTcp(r.host, r.port) } }.awaitAll()
@@ -212,58 +252,99 @@ fun TurboMasterCard() {
                     TurboMasterBridge.onRegionSelected(pickedRegion.name, pickedRegion.host, pickedRegion.port)
                 }
 
+                // Tentukan laluan sebenar bagi Auto-Route Pintar
+                var effectiveDirect = (routeMode == 0)
+                if (routeMode == 1) {
+                    val d1 = verifyLiveInternet()
+                    delay(120L)
+                    val d2 = verifyLiveInternet()
+                    val directAvg = if (d1 > 0 && d2 > 0) (d1 + d2) / 2 else maxOf(d1, d2)
+                    val directJitter = if (d1 > 0 && d2 > 0) kotlin.math.abs(d1 - d2) else 0L
+                    effectiveDirect = !hasWgCfg || (directAvg in 1..60 && directJitter <= 18 && (pickedRegionMs <= 0 || directAvg <= pickedRegionMs + 10))
+                }
+
                 // FASA 2: Kesan Game Terpasang & Gabungkan Senarai Split
                 currentPhase = 2
                 val installedGames = detectInstalledGames(ctx, TurboMasterBridge.getCandidateGamePackages())
                 val mergedSplit = (TurboMasterBridge.getSplitPackages() + installedGames).toSet()
 
-                if (useDirectFirewall) {
-                    statusText = tr("Fasa 2/5: Menyenarai putih ${mergedSplit.size} permainan untuk laluan terus...", "Phase 2/5: Whitelisting ${mergedSplit.size} games for direct route...")
+                if (effectiveDirect) {
+                    statusText = tr(
+                        "Fasa 2/5: Menyenarai putih ${mergedSplit.size} permainan (MTU $bestMtu)...",
+                        "Phase 2/5: Whitelisting ${mergedSplit.size} games (MTU $bestMtu)..."
+                    )
                     if (mergedSplit.isNotEmpty()) {
                         TurboMasterBridge.onUpdateSplit(true, mergedSplit)
                     }
-                    delay(180L)
+                    delay(160L)
 
-                    // FASA 3: RRC+DSCP & Auto Dual-Path
+                    // FASA 3: Kunci Wi-Fi Low-Latency, Failover SIM & RRC+DSCP
                     currentPhase = 3
-                    statusText = tr("Fasa 3/5: Mengaktifkan RRC+DSCP & Auto Dual-Path...", "Phase 3/5: Enabling RRC+DSCP & Auto Dual-Path...")
+                    statusText = tr(
+                        "Fasa 3/5: Mengunci Wi-Fi Low-Latency, Failover SIM & RRC+DSCP...",
+                        "Phase 3/5: Locking Wi-Fi Low-Latency, SIM Failover & RRC+DSCP..."
+                    )
+                    if (wifiLowLatencyOn) {
+                        NetBoostUltraEngine.acquireWifiLowLatencyLock(ctx)
+                        NetBoostUltraEngine.startInstantFailoverWatcher(ctx) { alert ->
+                            statusText = alert
+                        }
+                    }
                     NetBoostProEngine.startRrcWarmer("", ctx)
                     NetBoostProEngine.evaluateAutoDualPath(ctx)
-                    delay(180L)
+                    delay(160L)
 
                     // FASA 4: Hentikan VPN lama & Kunci Direct Game Firewall
                     currentPhase = 4
-                    statusText = tr("Fasa 4/5: Mengunci Direct Game Firewall (sekat aplikasi latar belakang)...", "Phase 4/5: Locking Direct Game Firewall (blocking background apps)...")
+                    statusText = tr(
+                        "Fasa 4/5: Mengunci Direct Firewall (${if (udpOnlyGameMode) "UDP Game Sahaja" else "Laluan Terus"})...",
+                        "Phase 4/5: Locking Direct Firewall (${if (udpOnlyGameMode) "UDP Game Only" else "Direct Route"})..."
+                    )
                     if (TurboMasterBridge.isDnsActive() || TurboMasterBridge.isWgActive()) {
-                        if (!TurboMasterBridge.isWgActive()) { TurboMasterBridge.onStopAllVpn() }
-                        delay(300L)
+                        if (!TurboMasterBridge.isWgActive()) {
+                            TurboMasterBridge.onStopAllVpn()
+                        }
+                        delay(280L)
                     }
 
                     val prepIntent = VpnService.prepare(ctx)
                     if (prepIntent != null) {
                         pendingDirectGames = mergedSplit
                         vpnPermissionLauncher.launch(prepIntent)
-                        statusText = tr("Sahkan kebenaran VPN untuk mengaktifkan Direct Game Firewall...", "Confirm VPN permission to enable Direct Game Firewall...")
+                        statusText = tr(
+                            "Sahkan kebenaran VPN untuk mengaktifkan Direct Game Firewall...",
+                            "Confirm VPN permission to enable Direct Game Firewall..."
+                        )
                         return@launch
                     }
 
-                    DirectGameFirewallService.start(ctx, mergedSplit)
-                    delay(500L)
+                    DirectGameFirewallService.start(ctx, mergedSplit, udpOnlyGameMode)
+                    delay(450L)
 
                     // FASA 5: Sahkan Ping Laluan Terus & Floating HUD
                     currentPhase = 5
-                    statusText = tr("Fasa 5/5: Mengesahkan ping laluan terus & Floating HUD...", "Phase 5/5: Verifying direct route ping & Floating HUD...")
+                    statusText = tr(
+                        "Fasa 5/5: Mengesahkan ping laluan terus & Floating HUD...",
+                        "Phase 5/5: Verifying direct route ping & Floating HUD..."
+                    )
                     val liveMs = verifyLiveInternet()
                     val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx)
                     if (canOverlay) {
                         TurboMasterBridge.onEnableOverlay()
                     }
-                    val regTxt = if (pickedRegion != null && pickedRegionMs > 0) "${pickedRegion.name} (${pickedRegionMs}ms)" else "Direct"
-                    val liveTxt = if (liveMs > 0L) tr("Laluan Terus ${liveMs}ms", "Direct Route ${liveMs}ms") else "Direct OK"
-                    summaryLine = "Direct Firewall (${mergedSplit.size} Game) • $regTxt • $liveTxt"
-                    statusText = tr("DIRECT FIREWALL AKTIF! Aplikasi latar belakang disekat; game berjalan terus tanpa penalti VPN.", "DIRECT FIREWALL ACTIVE! Background apps blocked; games run direct without VPN penalty.")
+                    val modeTag = if (routeMode == 1) "Auto-Route -> Direct" else "Direct Firewall"
+                    val udpTag = if (udpOnlyGameMode) " • UDP Sahaja" else ""
+                    val liveTxt = if (liveMs > 0L) "${liveMs}ms" else "OK"
+                    summaryLine = "$modeTag$udpTag • MTU $bestMtu • $liveTxt"
+                    statusText = tr(
+                        "DIRECT FIREWALL AKTIF! Wi-Fi Low-Latency dikunci & aplikasi latar belakang disekat.",
+                        "DIRECT FIREWALL ACTIVE! Wi-Fi Low-Latency locked & background apps blocked."
+                    )
                 } else {
-                    statusText = tr("Fasa 2/5: Mengekalkan Endpoint asal & menyelaraskan Split Game...", "Phase 2/5: Keeping original Endpoint & syncing Split Game...")
+                    statusText = tr(
+                        "Fasa 2/5: Mengekalkan Endpoint asal & menyelaraskan Split Game (MTU $bestMtu)...",
+                        "Phase 2/5: Keeping original Endpoint & syncing Split Game (MTU $bestMtu)..."
+                    )
                     val rawCfg = TurboMasterBridge.getWgConfig()
                     val tunedCfg = tuneWgConfigKeepEndpoint(rawCfg, ecsSeaDnsOn)
                     if (tunedCfg != rawCfg && tunedCfg.isNotBlank()) {
@@ -274,18 +355,30 @@ fun TurboMasterCard() {
                     } else if (mergedSplit.isNotEmpty()) {
                         TurboMasterBridge.onUpdateSplit(true, mergedSplit)
                     }
-                    delay(180L)
+                    delay(160L)
 
-                    // FASA 3: RRC+DSCP & Auto Dual-Path
+                    // FASA 3: Kunci Wi-Fi Low-Latency & RRC+DSCP
                     currentPhase = 3
-                    statusText = tr("Fasa 3/5: Mengaktifkan RRC+DSCP & Auto Dual-Path...", "Phase 3/5: Enabling RRC+DSCP & Auto Dual-Path...")
+                    statusText = tr(
+                        "Fasa 3/5: Mengunci Wi-Fi Low-Latency & RRC+DSCP...",
+                        "Phase 3/5: Locking Wi-Fi Low-Latency & RRC+DSCP..."
+                    )
+                    if (wifiLowLatencyOn) {
+                        NetBoostUltraEngine.acquireWifiLowLatencyLock(ctx)
+                        NetBoostUltraEngine.startInstantFailoverWatcher(ctx) { alert ->
+                            statusText = alert
+                        }
+                    }
                     NetBoostProEngine.startRrcWarmer("", ctx)
                     NetBoostProEngine.evaluateAutoDualPath(ctx)
-                    delay(180L)
+                    delay(160L)
 
                     // FASA 4: Clean Restart & Kunci Terowong WireGuard
                     currentPhase = 4
-                    statusText = tr("Fasa 4/5: Menghentikan sesi lama & mengunci WireGuard...", "Phase 4/5: Stopping old session & locking WireGuard...")
+                    statusText = tr(
+                        "Fasa 4/5: Menghentikan sesi lama & mengunci WireGuard...",
+                        "Phase 4/5: Stopping old session & locking WireGuard..."
+                    )
                     if (DirectFirewallState.isActive) {
                         DirectGameFirewallService.stop(ctx)
                         delay(250L)
@@ -300,12 +393,20 @@ fun TurboMasterCard() {
 
                     // FASA 5: Semak Internet Sebenar + Auto-Rollback
                     currentPhase = 5
-                    statusText = tr("Fasa 5/5: Mengesahkan laluan internet sebenar...", "Phase 5/5: Verifying live internet route...")
+                    statusText = tr(
+                        "Fasa 5/5: Mengesahkan laluan internet sebenar...",
+                        "Phase 5/5: Verifying live internet route..."
+                    )
                     val liveMs = verifyLiveInternet()
                     if (liveMs <= 0L) {
                         TurboMasterBridge.onStopAllVpn()
+                        NetBoostUltraEngine.releaseWifiLowLatencyLock()
+                        NetBoostUltraEngine.stopInstantFailoverWatcher(ctx)
                         currentPhase = 0
-                        statusText = tr("Auto-Rollback: Terowong tersekat dikesan -> VPN dimatikan supaya internet kekal hidup.", "Auto-Rollback: Blocked tunnel detected -> VPN disabled to keep internet alive.")
+                        statusText = tr(
+                            "Auto-Rollback: Terowong tersekat dikesan -> VPN dimatikan supaya internet kekal hidup.",
+                            "Auto-Rollback: Blocked tunnel detected -> VPN disabled to keep internet alive."
+                        )
                         summaryLine = tr("Internet dipulihkan secara automatik", "Internet automatically restored")
                     } else {
                         val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx)
@@ -313,9 +414,12 @@ fun TurboMasterCard() {
                             TurboMasterBridge.onEnableOverlay()
                         }
                         val regTxt = if (pickedRegion != null && pickedRegionMs > 0) "${pickedRegion.name} (${pickedRegionMs}ms)" else "Auto"
-                        val modeTxt = if (zeroBufferbloatOn) "VPS/WG + Zero-Bloat" else "VPS/WG Split Game"
-                        summaryLine = "$modeTxt • $regTxt • ${liveMs}ms OK"
-                        statusText = tr("TURBO MASTER VPS/WG AKTIF! Internet disahkan lancar.", "TURBO MASTER VPS/WG ACTIVE! Internet verified smooth.")
+                        val modeTag = if (routeMode == 1) "Auto-Route -> VPS/WG" else if (zeroBufferbloatOn) "VPS/WG + Zero-Bloat" else "VPS/WG Split Game"
+                        summaryLine = "$modeTag • $regTxt • ${liveMs}ms OK"
+                        statusText = tr(
+                            "TURBO MASTER VPS/WG AKTIF! Wi-Fi Low-Latency dikunci & internet lancar.",
+                            "TURBO MASTER VPS/WG ACTIVE! Wi-Fi Low-Latency locked & internet verified smooth."
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -324,6 +428,36 @@ fun TurboMasterCard() {
                 running = false
             }
         }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(autoBoostGameOn) {
+        NetBoostUltraEngine.syncForegroundGameWatcher(
+            context = ctx,
+            enabled = autoBoostGameOn,
+            getTargetPackages = {
+                val installed = detectInstalledGames(ctx, TurboMasterBridge.getCandidateGamePackages())
+                (TurboMasterBridge.getSplitPackages() + installed).toSet()
+            },
+            isBoostActive = { DirectFirewallState.isActive || TurboMasterBridge.isWgActive() },
+            onGameEntered = { pkg ->
+                statusText = tr("Auto-Boost dikesan untuk $pkg...", "Auto-Boost triggered for $pkg...")
+                launchTurboMaster()
+            },
+            onGameExited = {
+                if (DirectFirewallState.isActive) DirectGameFirewallService.stop(ctx)
+                if (TurboMasterBridge.isWgActive()) TurboMasterBridge.onStopAllVpn()
+                NetBoostUltraEngine.releaseWifiLowLatencyLock()
+                NetBoostUltraEngine.stopInstantFailoverWatcher(ctx)
+                currentPhase = 0
+                statusText = tr("Permainan ditutup. Auto-Boost & DND dimatikan.", "Game closed. Auto-Boost & DND turned off.")
+            }
+        )
+    }
+
+    val headerAccent = when (routeMode) {
+        0 -> Color(0xFF00E5FF)
+        1 -> Color(0xFFFFD54F)
+        else -> Color(0xFF00E676)
     }
 
     Column(
@@ -338,10 +472,7 @@ fun TurboMasterCard() {
             )
             .border(
                 1.6.dp,
-                Brush.horizontalGradient(
-                    if (useDirectFirewall) listOf(Color(0xFF00E5FF), Color(0xFF00E676), Color(0xFFA855F7))
-                    else listOf(Color(0xFF00E676), accent, Color(0xFFFF1E8A))
-                ),
+                Brush.horizontalGradient(listOf(headerAccent, Color(0xFF00E676), accent)),
                 RoundedCornerShape(18.dp)
             )
             .padding(14.dp),
@@ -357,14 +488,14 @@ fun TurboMasterCard() {
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (useDirectFirewall) Color(0x3300E5FF) else Color(0x3300E676))
-                        .border(1.dp, if (useDirectFirewall) Color(0xFF00E5FF) else Color(0xFF00E676), CircleShape),
+                        .background(headerAccent.copy(alpha = 0.2f))
+                        .border(1.dp, headerAccent, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Default.Bolt,
                         null,
-                        tint = if (useDirectFirewall) Color(0xFF00E5FF) else Color(0xFF00E676),
+                        tint = headerAccent,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -372,13 +503,17 @@ fun TurboMasterCard() {
                 Column {
                     Text(
                         text = tr("1-KLIK TURBO MASTER PRO", "1-CLICK TURBO MASTER PRO"),
-                        color = if (useDirectFirewall) Color(0xFF00E5FF) else Color(0xFF00E676),
+                        color = headerAccent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = if (useDirectFirewall) tr("Direct Game Firewall • Sekat Latar Belakang", "Direct Game Firewall • Block Background Apps") else tr("Terowong VPS/WG • Auto-Rollback", "VPS/WG Tunnel • Auto-Rollback"),
+                        text = when (routeMode) {
+                            0 -> tr("Direct Firewall • Wi-Fi Lock • UDP Pacing", "Direct Firewall • Wi-Fi Lock • UDP Pacing")
+                            1 -> tr("Auto-Route Pintar • Failover Wi-Fi+SIM", "Smart Auto-Route • Wi-Fi+SIM Failover")
+                            else -> tr("Terowong VPS/WG • Auto-Rollback", "VPS/WG Tunnel • Auto-Rollback")
+                        },
                         color = Color(0xFFCBBEE6),
                         fontSize = 10.sp
                     )
@@ -403,55 +538,134 @@ fun TurboMasterCard() {
             }
         }
 
-        // Pilihan Mod Utama: Direct Game Firewall vs Terowong VPS/WG
+        // Pilihan 3 Mod Utama: Direct Firewall | Auto-Route Pintar | VPS/WG
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            TurboFeaturePill(tr("Direct Firewall", "Direct Firewall"), useDirectFirewall, Color(0xFF00E5FF), Modifier.weight(1f)) {
-                useDirectFirewall = true
+            TurboFeaturePill(tr("Direct FW", "Direct FW"), routeMode == 0, Color(0xFF00E5FF), Modifier.weight(1f)) {
+                routeMode = 0
                 statusText = tr(
                     "Direct Firewall: Game keluar laluan terus telco tanpa penalti VPN; aplikasi latar belakang disekat.",
                     "Direct Firewall: Games use your direct telco route without VPN penalty; background apps are blocked."
                 )
             }
-            TurboFeaturePill(tr("Terowong VPS/WG", "VPS/WG Tunnel"), !useDirectFirewall, Color(0xFF00E676), Modifier.weight(1f)) {
-                useDirectFirewall = false
+            TurboFeaturePill(tr("Auto-Route", "Auto-Route"), routeMode == 1, Color(0xFFFFD54F), Modifier.weight(1f)) {
+                routeMode = 1
                 statusText = tr(
-                    "Mod VPS/WG: Lalukan trafik game melalui WireGuard VPS/WARP pilihan anda.",
+                    "Auto-Route Pintar: Uji laluan terus telco vs VPS selama 2 saat dan pilih mod ping terendah secara automatik.",
+                    "Smart Auto-Route: Probes direct telco vs VPS for 2s and automatically activates the lowest-ping route."
+                )
+            }
+            TurboFeaturePill(tr("VPS/WG", "VPS/WG"), routeMode == 2, Color(0xFF00E676), Modifier.weight(1f)) {
+                routeMode = 2
+                statusText = tr(
+                    "Mod VPS/WG: Lalukan trafik game melalui terowong WireGuard VPS/WARP pilihan anda.",
                     "VPS/WG Mode: Routes selected game traffic through your WireGuard VPS/WARP tunnel."
                 )
             }
         }
 
-        // Kotak Maklumat Tambahan bagi mod yang dipilih
+        // Kotak penerangan mod aktif
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (useDirectFirewall) Color(0x1A00E5FF) else Color(0x1A00E676))
-                .border(
-                    1.dp,
-                    if (useDirectFirewall) Color(0x4400E5FF) else Color(0x4400E676),
-                    RoundedCornerShape(10.dp)
-                )
+                .background(Color(0x660B1229))
+                .border(1.dp, headerAccent.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
             Text(
-                text = if (useDirectFirewall) tr(
-                    "ℹ️ Direct Firewall: Menyekat trafik latar belakang supaya game kekal pada laluan terus telco tanpa terowong VPN. Sesuai bila ping telco sudah rendah & stabil.",
-                    "ℹ️ Direct Firewall: Blocks background app traffic so games stay on your direct telco route without VPN overhead. Best when your telco ping is already low & stable."
-                ) else tr(
-                    "ℹ️ Terowong VPS/WG: Melalukan trafik game terpilih melalui terowong WireGuard VPS/WARP. Sesuai untuk memintas laluan telco yang lag, jitter tinggi atau packet loss.",
-                    "ℹ️ VPS/WG Tunnel: Routes selected game traffic through your WireGuard VPS/WARP tunnel. Best for bypassing telco lag, high jitter, or packet loss."
-                ),
+                text = when (routeMode) {
+                    0 -> tr(
+                        "ℹ️ Direct Firewall: Menyekat trafik latar belakang supaya game kekal pada laluan terus telco. Hidupkan 'UDP Game Sahaja' semasa perlawanan untuk menyekat muat turun TCP dalam game.",
+                        "ℹ️ Direct Firewall: Blocks background apps so games stay on your direct telco route. Enable 'UDP Game Only' during matches to block in-game TCP downloads."
+                    )
+                    1 -> tr(
+                        "ℹ️ Auto-Route Pintar: Mengukur ping & jitter laluan terus telco berbanding pelayan VPS secara automatik dan memilih laluan terbaik untuk perlawanan.",
+                        "ℹ️ Smart Auto-Route: Automatically compares direct telco ping & jitter against your VPS region and picks the best path."
+                    )
+                    else -> tr(
+                        "ℹ️ Terowong VPS/WG: Melalukan trafik game terpilih melalui terowong WireGuard VPS/WARP. Sesuai untuk memintas laluan telco yang lag atau jitter tinggi.",
+                        "ℹ️ VPS/WG Tunnel: Routes selected game traffic through your WireGuard VPS/WARP tunnel. Best for bypassing telco lag or high jitter."
+                    )
+                },
                 color = Color(0xFFE0E7FF),
                 fontSize = 11.sp,
                 lineHeight = 15.sp
             )
         }
 
-        if (!useDirectFirewall) {
+        // Pil ciri lanjutan: Wi-Fi Low-Latency Lock & Auto-Boost DND
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TurboFeaturePill(
+                label = tr("Wi-Fi Low-Latency", "Wi-Fi Low-Latency"),
+                active = wifiLowLatencyOn,
+                color = Color(0xFF00E5FF),
+                modifier = Modifier.weight(1f)
+            ) {
+                wifiLowLatencyOn = !wifiLowLatencyOn
+                if (!wifiLowLatencyOn) {
+                    NetBoostUltraEngine.releaseWifiLowLatencyLock()
+                    NetBoostUltraEngine.stopInstantFailoverWatcher(ctx)
+                }
+            }
+            TurboFeaturePill(
+                label = tr("Auto-Boost & DND", "Auto-Boost & DND"),
+                active = autoBoostGameOn,
+                color = Color(0xFFFFD54F),
+                modifier = Modifier.weight(1f)
+            ) {
+                val next = !autoBoostGameOn
+                if (next && !NetBoostUltraEngine.hasUsageStatsPermission(ctx)) {
+                    statusText = tr(
+                        "Sila benarkan 'Usage Access' untuk NetBoost supaya Auto-Boost mengesan permainan secara automatik.",
+                        "Please grant 'Usage Access' to NetBoost so Auto-Boost can detect games automatically."
+                    )
+                    NetBoostUltraEngine.openUsageAccessSettings(ctx)
+                } else {
+                    autoBoostGameOn = next
+                    if (next && !NetBoostUltraEngine.hasDndPermission(ctx)) {
+                        NetBoostUltraEngine.openDndAccessSettings(ctx)
+                    }
+                    statusText = if (next) {
+                        tr("Auto-Boost & DND Aktif: Boost & DND hidup sendiri bila game dibuka.", "Auto-Boost & DND On: Boost & DND trigger automatically when a game opens.")
+                    } else {
+                        tr("Auto-Boost & DND dimatikan.", "Auto-Boost & DND turned off.")
+                    }
+                }
+            }
+        }
+
+        if (routeMode != 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TurboFeaturePill(
+                    label = tr("UDP Game Sahaja (Sekat TCP)", "UDP Game Only (Block TCP)"),
+                    active = udpOnlyGameMode,
+                    color = Color(0xFFFF5252),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    udpOnlyGameMode = !udpOnlyGameMode
+                    statusText = if (udpOnlyGameMode) {
+                        tr(
+                            "UDP Game Sahaja ON: Muat turun TCP dalam game disekat; hanya paket UDP perlawanan dipacu dengan DSCP 0xB8.",
+                            "UDP Game Only ON: In-game TCP downloads blocked; only real-time UDP match packets relayed with DSCP 0xB8."
+                        )
+                    } else {
+                        tr(
+                            "UDP Game Sahaja OFF: Permainan menggunakan laluan terus penuh (sesuai untuk log masuk & kemas kini).",
+                            "UDP Game Only OFF: Games use full direct route (best for login & updates)."
+                        )
+                    }
+                }
+            }
+        } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -470,19 +684,23 @@ fun TurboMasterCard() {
             }
         }
 
-        val isCurrentModeActive = if (useDirectFirewall) DirectFirewallState.isActive else TurboMasterBridge.isWgActive()
         Button(
             onClick = {
                 if (isCurrentModeActive) {
-                    if (useDirectFirewall) {
+                    if (DirectFirewallState.isActive) {
                         DirectGameFirewallService.stop(ctx)
-                        statusText = tr("Direct Firewall dimatikan. Semua aplikasi pulih seperti biasa.", "Direct Firewall turned off. All apps restored to normal.")
-                    } else {
-                        TurboMasterBridge.onStopAllVpn()
-                        statusText = tr("Terowong VPS/WG dimatikan.", "VPS/WG Tunnel turned off.")
                     }
+                    if (TurboMasterBridge.isWgActive()) {
+                        TurboMasterBridge.onStopAllVpn()
+                    }
+                    NetBoostUltraEngine.releaseWifiLowLatencyLock()
+                    NetBoostUltraEngine.stopInstantFailoverWatcher(ctx)
                     currentPhase = 0
                     summaryLine = ""
+                    statusText = tr(
+                        "Enjin Boost dimatikan. Semua aplikasi & rangkaian pulih seperti biasa.",
+                        "Boost Engine turned off. All apps & network restored to normal."
+                    )
                 } else {
                     launchTurboMaster()
                 }
@@ -492,8 +710,7 @@ fun TurboMasterCard() {
             colors = ButtonDefaults.buttonColors(
                 containerColor = when {
                     isCurrentModeActive -> Color(0xFFE53935)
-                    useDirectFirewall -> Color(0xFF00E5FF)
-                    else -> Color(0xFF00E676)
+                    else -> headerAccent
                 },
                 contentColor = if (isCurrentModeActive) Color.White else Color(0xFF060814)
             ),
@@ -508,9 +725,9 @@ fun TurboMasterCard() {
             Text(
                 text = when {
                     running -> tr("Menyelaras Fasa $currentPhase/5...", "Syncing Phase $currentPhase/5...")
-                    isCurrentModeActive && useDirectFirewall -> tr("Matikan Direct Firewall", "Turn Off Direct Firewall")
-                    isCurrentModeActive -> tr("Matikan Terowong VPS/WG", "Turn Off VPS/WG Tunnel")
-                    useDirectFirewall -> tr("Hidupkan Direct Firewall", "Turn On Direct Firewall")
+                    isCurrentModeActive -> tr("Matikan Boost (Diaktifkan)", "Turn Off Boost (Active)")
+                    routeMode == 0 -> tr("Hidupkan Direct Firewall", "Turn On Direct Firewall")
+                    routeMode == 1 -> tr("Hidupkan Auto-Route Pintar", "Turn On Smart Auto-Route")
                     else -> tr("Hidupkan Terowong VPS/WG", "Turn On VPS/WG Tunnel")
                 },
                 fontSize = 12.sp,
@@ -523,47 +740,59 @@ fun TurboMasterCard() {
                 progress = { (currentPhase / 5f).coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(5.dp)
                     .clip(RoundedCornerShape(50)),
-                color = if (useDirectFirewall) Color(0xFF00E5FF) else Color(0xFF00E676),
-                trackColor = Color(0x44FFFFFF)
+                color = if (isCurrentModeActive) Color(0xFF00E676) else headerAccent,
+                trackColor = Color(0x33FFFFFF)
             )
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                phaseLabels.forEachIndexed { idx, lbl ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                phaseLabels.forEachIndexed { idx, label ->
                     val stepNum = idx + 1
-                    val done = currentPhase > stepNum || (!running && currentPhase == 5)
-                    val active = running && currentPhase == stepNum
+                    val done = currentPhase > stepNum || (currentPhase == 5 && !running)
+                    val active = currentPhase == stepNum && running
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = when {
-                                done -> Color(0xFF00E676)
-                                active -> Color(0xFF00E5FF)
-                                else -> Color(0x55AFA2D4)
-                            },
-                            modifier = Modifier.size(12.dp)
-                        )
+                        if (done) {
+                            Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF00E676), modifier = Modifier.size(12.dp))
+                        } else {
+                            Text(
+                                text = if (active) "▶" else "•",
+                                color = if (active) headerAccent else Color(0xFF8A7FA8),
+                                fontSize = 10.sp
+                            )
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = lbl,
+                            text = label,
                             color = when {
-                                done -> Color(0xFF00E676)
+                                done -> Color(0xFF9BF6C6)
                                 active -> Color.White
-                                else -> Color(0x88AFA2D4)
+                                else -> Color(0xFF9E92BA)
                             },
                             fontSize = 10.sp,
-                            fontWeight = if (active || done) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (active || done) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
             }
         }
 
-        Text(statusText, color = Color(0xFF00E5FF), fontSize = 11.sp)
-        if (summaryLine.isNotEmpty()) {
-            Text(summaryLine, color = Color(0xFFFFD600), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        if (summaryLine.isNotBlank()) {
+            Text(
+                text = summaryLine,
+                color = Color(0xFF00E676),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+
+        Text(
+            text = statusText,
+            color = Color(0xFFD9CEF0),
+            fontSize = 11.sp,
+            lineHeight = 15.sp
+        )
     }
 }
 
@@ -575,32 +804,20 @@ private fun TurboFeaturePill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) color.copy(alpha = 0.20f) else Color(0x6609061B))
-            .border(
-                width = if (active) 1.2.dp else 0.8.dp,
-                color = if (active) color else Color(0x448B5CF6),
-                shape = RoundedCornerShape(10.dp)
-            )
+            .clip(RoundedCornerShape(50))
+            .background(if (active) color.copy(alpha = 0.22f) else Color(0x33141A33))
+            .border(1.dp, if (active) color else Color(0x558A7FA8), RoundedCornerShape(50))
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(if (active) color else Color(0x66AFA2D4))
-        )
-        Spacer(Modifier.width(5.dp))
         Text(
             text = label,
-            color = if (active) Color.White else Color(0xFFAFA2D4),
+            color = if (active) color else Color(0xFFB8C2E0),
             fontSize = 10.sp,
-            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

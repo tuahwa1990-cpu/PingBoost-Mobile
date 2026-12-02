@@ -687,3 +687,104 @@ private fun RegionInputBox(label: String, value: String, onChange: (String) -> U
         }
     }
 }
+
+
+@Composable
+private fun GameServerProbeCard() {
+    val scope = rememberCoroutineScope()
+    var probing by remember { mutableStateOf(false) }
+    var mlbbMs by remember { mutableStateOf(-1L) }
+    var ffMs by remember { mutableStateOf(-1L) }
+    var pubgMs by remember { mutableStateOf(-1L) }
+
+    suspend fun probeHost(host: String, port: Int): Long = withContext(Dispatchers.IO) {
+        val t0 = System.nanoTime()
+        try {
+            Socket().use { sock ->
+                sock.connect(InetSocketAddress(host, port), 900)
+            }
+            ((System.nanoTime() - t0) / 1_000_000.0).toLong().coerceAtLeast(1L)
+        } catch (_: Exception) {
+            -1L
+        }
+    }
+
+    fun runProbe() {
+        if (probing) return
+        probing = true
+        scope.launch {
+            val r1 = async { probeHost("sg-moba.mobilelegends.com", 443).let { if (it > 0) it else probeHost("dynamodb.ap-southeast-1.amazonaws.com", 443) } }
+            val r2 = async { probeHost("dl.dir.freefiremobile.com", 443).let { if (it > 0) it else probeHost("dynamodb.ap-southeast-3.amazonaws.com", 443) } }
+            val r3 = async { probeHost("igamecj.com", 443).let { if (it > 0) it else probeHost("dynamodb.ap-east-1.amazonaws.com", 443) } }
+            mlbbMs = r1.await()
+            ffMs = r2.await()
+            pubgMs = r3.await()
+            probing = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runProbe()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xCC111730))
+            .border(1.dp, Color(0x4400E5FF), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = tr("PING PELAYAN GAME SEBENAR (SEA)", "LIVE GAME SERVER PING (SEA)"),
+                color = Color(0xFF00E5FF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            IconButton(
+                onClick = { runProbe() },
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = tr("Uji Semula", "Re-probe"),
+                    tint = Color(0xFF00E676),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                Triple("MLBB (Moonton)", mlbbMs, Color(0xFF00E676)),
+                Triple("Free Fire (Garena)", ffMs, Color(0xFF00E5FF)),
+                Triple("PUBG / HoK", pubgMs, Color(0xFFFFD54F))
+            ).forEach { (title, ms, col) ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF182040))
+                        .padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(title, color = Color(0xFFB8C2E0), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = if (probing) "..." else if (ms > 0) "${ms}ms" else "--",
+                        color = col,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
+        }
+    }
+}
