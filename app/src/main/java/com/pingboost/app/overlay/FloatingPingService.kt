@@ -67,7 +67,7 @@ class FloatingPingService : Service() {
             text = "⚡ -- ms"
             setTextColor(Color.parseColor("#00E676"))
             textSize = 12f
-            setPadding(26, 14, 26, 14)
+            setPadding(16, 8, 16, 8)
             background = bg
         }
 
