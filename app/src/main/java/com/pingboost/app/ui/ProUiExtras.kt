@@ -11,7 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,14 +24,41 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pingboost.app.util.AppLang
+import com.pingboost.app.util.AppUpdater
+import com.pingboost.app.util.currentAppLang
 import com.pingboost.app.util.tr
+
+private fun filterNotesByLang(notesText: String): List<String> {
+    val rawLines = notesText.lines()
+    val hasMs = rawLines.any { it.contains("[MS]", ignoreCase = true) }
+    val hasEn = rawLines.any { it.contains("[EN]", ignoreCase = true) }
+    val picked = if (hasMs && hasEn) {
+        val wantMs = (currentAppLang == AppLang.MS)
+        val out = mutableListOf<String>()
+        var sec: String? = null
+        for (ln in rawLines) {
+            val u = ln.uppercase()
+            when {
+                u.contains("[MS]") -> sec = "MS"
+                u.contains("[EN]") -> sec = "EN"
+                else -> if ((wantMs && sec == "MS") || (!wantMs && sec == "EN")) out.add(ln)
+            }
+        }
+        if (out.isNotEmpty()) out else rawLines
+    } else rawLines
+
+    return picked
+        .map { it.trim().removePrefix("•").removePrefix("-").removePrefix("*").trim() }
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .map { it.replace("**", "").replace("`", "").replace("*", "") }
+}
 
 @Composable
 fun NeonChangelogBox(versionTag: String, notesText: String) {
     val accents = listOf(Color(0xFF00E5FF), Color(0xFF00E676), Color(0xFFFFD54F), Color(0xFFFF4DA6))
-    val lines = notesText.lines()
-        .map { it.trim().removePrefix("•").removePrefix("-").removePrefix("*").trim() }
-        .filter { it.isNotBlank() && !it.startsWith("#") }
+    val lines = filterNotesByLang(notesText)
+    var showHistory by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -50,13 +77,12 @@ fun NeonChangelogBox(versionTag: String, notesText: String) {
                 Text(versionTag, color = Color(0xFF00E676), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        lines.forEachIndexed { idx, raw ->
-            val clean = raw.replace("**", "")
+        lines.forEachIndexed { idx, clean ->
             val c = accents[idx % accents.size]
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.padding(top = 5.dp).size(7.dp).clip(CircleShape).background(c))
                 val colon = clean.indexOf(':')
-                if (colon in 1..45) {
+                if (colon in 1..48) {
                     Text(
                         text = buildAnnotatedString {
                             withStyle(SpanStyle(color = c, fontWeight = FontWeight.Bold)) { append(clean.substring(0, colon + 1)) }
@@ -69,6 +95,65 @@ fun NeonChangelogBox(versionTag: String, notesText: String) {
                 }
             }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0x28A855F7))
+                    .border(1.dp, Color(0xFFA855F7), RoundedCornerShape(50))
+                    .clickable { showHistory = true }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = tr("📜 Sejarah Versi", "📜 Version History", "📜 版本记录"),
+                    color = Color(0xFFE0C3FC),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    if (showHistory) {
+        val versions = listOf("1.3.73", "1.3.72", "1.3.71", "1.3.70", "1.3.69", "1.3.68", "1.3.67")
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            containerColor = Color(0xFF10152C),
+            title = {
+                Text(
+                    text = tr("📜 Sejarah Kemas Kini NetBoost", "📜 NetBoost Version History", "📜 NetBoost 版本历史"),
+                    color = Color(0xFF00E5FF),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    versions.forEachIndexed { vIdx, ver ->
+                        val vColor = accents[vIdx % accents.size]
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x66080E24))
+                                .border(1.dp, vColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("v$ver", color = vColor, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            filterNotesByLang(AppUpdater.notesForVersion(ver)).forEach { pt ->
+                                Text("• $pt", color = Color(0xFFE2E8F0), fontSize = 11.sp, lineHeight = 16.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistory = false }) {
+                    Text(tr("Tutup", "Close", "关闭"), color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 

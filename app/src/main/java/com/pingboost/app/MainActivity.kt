@@ -259,7 +259,7 @@ fun NetBoostApp(
             NavigationBar(containerColor = Color(0xEB100A26)) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Game", fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text(s.tabRegions, fontSize = 10.sp) }, colors = navColors())
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text(com.pingboost.app.util.tr("Utama (VPS/WG)", "Home (VPS/WG)", "主页 (VPS/WG)"), fontSize = 8.sp, maxLines = 1, softWrap = false) }, colors = navColors())
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text(com.pingboost.app.util.tr("Utama", "Home", "主页"), fontSize = 10.sp, maxLines = 1, softWrap = false) }, colors = navColors())
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text(s.tabMonitor, fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text(s.tabSettings, fontSize = 10.sp) }, colors = navColors())
             }
@@ -1068,22 +1068,56 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                     val displayVerTag = if (updateInfo?.hasUpdate == true && !updateInfo?.latestVersion.isNullOrBlank()) "v${updateInfo!!.latestVersion}" else "v$currentVer"
                     com.pingboost.app.ui.NeonChangelogBox(displayVerTag, notesToShow)
                     if (isDownloading) {
-                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AccentRed, trackColor = CardBorder)
-                        Text("${s.downloading} $progress%", color = TextPrimary, fontSize = 12.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LinearProgressIndicator(
+                                progress = { progress / 100f },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                color = Color(0xFF00E676),
+                                trackColor = Color(0x3300E5FF)
+                            )
+                            Text("${s.downloading} $progress%", color = Color(0xFF00E5FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Button(
                             onClick = {
                                 scope.launch {
                                     isChecking = true; statusText = s.checking
                                     val info = AppUpdater.checkLatestRelease(ctx)
                                     updateInfo = info
-                                    statusText = when { info.error != null -> "${com.pingboost.app.util.tr("Ralat", "Error")}: ${info.error}"; info.hasUpdate -> "${s.updateFound} v${info.latestVersion}"; else -> s.upToDate }
+                                    statusText = when {
+                                        info.error != null -> "${com.pingboost.app.util.tr("Ralat", "Error")}: ${info.error}"
+                                        info.hasUpdate -> "${s.updateFound} v${info.latestVersion}"
+                                        else -> s.upToDate
+                                    }
                                     isChecking = false
                                 }
                             },
-                            enabled = !isChecking && !isDownloading, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF), contentColor = Color(0xFF060814))
-                        ) { Text(if (isChecking) s.checking else s.checkUpdate, color = Color.White) }
+                            enabled = !isChecking && !isDownloading,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = RoundedCornerShape(50),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF00E5FF),
+                                contentColor = Color(0xFF060814),
+                                disabledContainerColor = Color(0x6600E5FF),
+                                disabledContentColor = Color(0xFF060814)
+                            )
+                        ) {
+                            Text(
+                                text = if (isChecking) s.checking else s.checkUpdate,
+                                color = Color(0xFF060814),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
+                                lineHeight = 14.sp
+                            )
+                        }
                         if (updateInfo?.hasUpdate == true && !isDownloading) {
                             Button(
                                 onClick = {
@@ -1094,8 +1128,24 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                                         isDownloading = false
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(AccentGreen)
-                            ) { Text(s.downloadInstall, color = Color.Black, fontWeight = FontWeight.Bold) }
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(50),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF00E676),
+                                    contentColor = Color(0xFF060814)
+                                )
+                            ) {
+                                Text(
+                                    text = s.downloadInstall,
+                                    color = Color(0xFF060814),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2,
+                                    lineHeight = 14.sp
+                                )
+                            }
                         }
                     }
                 }

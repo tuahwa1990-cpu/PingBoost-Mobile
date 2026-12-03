@@ -327,23 +327,118 @@ fun SettingsDataResetCard() {
 
 @Composable
 fun SettingsAboutCard() {
-    Row(
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val verName = com.pingboost.app.util.AppUpdater.getCurrentVersion(ctx)
+    val verCode = try {
+        val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+    } catch (_: Exception) { 80L }
+    var copiedMsg by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x99100C28))
-            .border(1.dp, Color(0x5538BDF8), RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xD8120F30), Color(0xD80A1930))
+                )
+            )
+            .border(
+                1.3.dp,
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    listOf(Color(0xFF00E5FF), Color(0xFF00E676), Color(0xFFA855F7))
+                ),
+                RoundedCornerShape(18.dp)
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Icons.Default.Security, null, tint = Color(0xFF00E5FF), modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text("NetBoost Cyber Engine Pro", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color(0x2800E5FF))
+                        .border(1.dp, Color(0xFF00E5FF), androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Security, null, tint = Color(0xFF00E5FF), modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = tr("MENGENAI APLIKASI", "ABOUT THIS APP", "关于此应用"),
+                        color = Color(0xFF00E5FF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                    )
+                    Text(
+                        text = "NetBoost Cyber Engine Pro",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0x3300E676))
+                    .border(1.dp, Color(0xFF00E676), RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text("v$verName", color = Color(0xFF00E676), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+
+        Text(
+            text = tr(
+                "NetBoost ialah pengoptimum rangkaian permainan mudah alih yang dibina khusus untuk mengurangkan ping, menghapuskan jitter & packet loss, serta mengekalkan kestabilan sambungan melalui Direct Game Firewall, Terowong WireGuard VPS, dan UDP Turbo Shield.",
+                "NetBoost is a dedicated mobile gaming network optimizer built to lower ping, eliminate jitter & packet loss, and keep connections rock-solid using Direct Game Firewall, WireGuard VPS Tunneling, and UDP Turbo Shield.",
+                "NetBoost 是一款专为手游打造的低延迟网络优化器，融合直连游戏防火墙、WireGuard VPS 隧道与 UDP 加速护盾，有效降低延迟与丢包。"
+            ),
+            color = Color(0xFFDCE6FF),
+            fontSize = 11.5.sp,
+            lineHeight = 16.5.sp
+        )
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsMiniInfo(tr("Versi & Binaan", "Version & Build", "版本与构建"), "v$verName (Build $verCode)", Color(0xFF00E5FF), Modifier.weight(1f))
+            SettingsMiniInfo(tr("ID Pakej", "Package ID", "应用包名"), ctx.packageName, Color(0xFF00E676), Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsMiniInfo(tr("Enjin Teras", "Core Engines", "核心引擎"), "Shield 2x • P99 • RRC", Color(0xFFFFD54F), Modifier.weight(1f))
+            SettingsMiniInfo(tr("Keselamatan", "Security", "安全认证"), "ECDSA P-256 • QUIC", Color(0xFFFF4DA6), Modifier.weight(1f))
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(Color(0x2800E5FF))
+                .border(1.dp, Color(0xFF00E5FF), RoundedCornerShape(50))
+                .clickable {
+                    val infoStr = "NetBoost v$verName (Build $verCode) | ${ctx.packageName} | Android ${android.os.Build.VERSION.RELEASE} | ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("NetBoost Info", infoStr))
+                    copiedMsg = true
+                }
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
-                text = tr("WireGuard VPS • RRC+DSCP • Auto Dual-Path • Lesen ECDSA P-256", "WireGuard VPS • RRC+DSCP • Auto Dual-Path • ECDSA P-256 License"),
-                color = Color(0xFFAFA2D4),
-                fontSize = 10.sp
+                text = if (copiedMsg) tr("✓ Info Aplikasi & Peranti Disalin!", "✓ App & Device Info Copied!", "✓ 已复制应用与设备信息！")
+                       else tr("📋 Salin Info Aplikasi & Peranti", "📋 Copy App & Device Info", "📋 复制应用与设备信息"),
+                color = if (copiedMsg) Color(0xFF00E676) else Color(0xFF00E5FF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold
             )
         }
     }

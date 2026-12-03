@@ -180,6 +180,10 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.73" -> com.pingboost.app.util.tr(
+            "• Penapis Bahasa Nota Kemas Kini: Nota keluaran GitHub kini mengikut bahasa pilihan (Melayu / English) secara automatik tanpa simbol mentah\n• Butang Kemas Kini Dikemaskan: Kontras teks gelap lebih jelas pada Check for Updates & penjajaran tengah kemas pada Download & Install\n• Kad Mengenai Aplikasi (About This App): Paparan versi, nombor binaan, enjin teras & butang salin info peranti\n• Sejarah Versi & Tab Bawah Kemas: Tambah dialog Sejarah Versi dan pendekkan tab tengah kepada Utama/Home",
+            "• Auto-Localized Release Notes: GitHub update notes now automatically follow your selected language (English / Malay) with clean formatting\n• Polished Update Buttons: High-contrast dark text on Check for Updates & centered, balanced Download & Install button\n• About This App Card: Detailed app overview, version/build info, core engines & 1-tap Copy Device Info\n• Version History & Clean Nav Bar: Added Version History viewer and shortened center nav label to Home"
+        )
         "1.3.72" -> com.pingboost.app.util.tr(
             "• Baiki Sepanduk Atas Cyber Engine: Penyegerakan bahasa automatik supaya status ribon sentiasa mengikut bahasa pilihan\n• Terjemahan Penuh 77 Baki Teks (10 Fail): Skrin lesen & mesej ralat, tab wilayah (Semua/All), paparan Overlay, status WireGuard, Pro Engine & WARP Auto-Setup",
             "• Cyber Engine Top Ribbon Fix: Automatic language sync so the top status banner always matches your selected language\n• Full 77-String Localization (10 Files): License activation & error dialogs, Regions filter (All/Active Region), Overlay preferences, WireGuard, Pro Engine & WARP Auto-Setup statuses"
