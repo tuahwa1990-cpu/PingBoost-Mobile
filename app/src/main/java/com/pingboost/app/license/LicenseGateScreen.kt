@@ -100,7 +100,7 @@ fun LicenseGateWrapper(content: @Composable () -> Unit) {
                         MiniCyberEqualizer(active = liveSnap.anyEngineActive)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${status.planLabel} · Baki ${status.daysRemaining}h (${status.expiryDateText})",
+                            text = "${status.planLabel} · ${com.pingboost.app.util.tr("Baki", "Left", "剩余")} ${status.daysRemaining}${com.pingboost.app.util.tr("h", "d", "天")} (${status.expiryDateText})",
                             color = AccentGreenUi,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -108,7 +108,7 @@ fun LicenseGateWrapper(content: @Composable () -> Unit) {
                         )
                     }
                     Text(
-                        text = "ID / Lesen",
+                        text = com.pingboost.app.util.tr("ID / Lesen", "ID / License", "ID / 许可"),
                         color = AccentCyanUi,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,

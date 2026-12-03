@@ -240,9 +240,9 @@ object NetBoostProEngine {
     fun getDualPathStatus(): String {
         if (!dualRunning.get()) {
             return when {
-                autoWifiPresent && autoCellPresent -> "Auto Dual-Path: Sedia (Wi-Fi + Data SIM)"
-                autoWifiPresent -> "Auto Dual-Path: OFF (Wi-Fi sahaja)"
-                autoCellPresent -> "Auto Dual-Path: OFF (Data SIM sahaja)"
+                autoWifiPresent && autoCellPresent -> com.pingboost.app.util.tr("Auto Dual-Path: Sedia (Wi-Fi + Data SIM)", "Auto Dual-Path: Ready (Wi-Fi + Cellular)")
+                autoWifiPresent -> com.pingboost.app.util.tr("Auto Dual-Path: OFF (Wi-Fi sahaja)", "Auto Dual-Path: OFF (Wi-Fi only)")
+                autoCellPresent -> com.pingboost.app.util.tr("Auto Dual-Path: OFF (Data SIM sahaja)", "Auto Dual-Path: OFF (Cellular only)")
                 else -> "Dual-Path: Tidak aktif"
             }
         }

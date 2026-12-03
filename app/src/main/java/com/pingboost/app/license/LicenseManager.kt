@@ -70,11 +70,11 @@ object LicenseManager {
 
     private fun planCodeToLabel(code: String): String {
         return when (code.uppercase(Locale.US)) {
-            "M1" -> "Bulanan (1 Bulan)"
+            "M1" -> com.pingboost.app.util.tr("Bulanan (1 Bulan)", "Monthly (1 Month)")
             "M3" -> "3 Bulan"
             "M6" -> "6 Bulan"
-            "Y1" -> "Tahunan (1 Tahun)"
-            "TR" -> "Ujian (Trial)"
+            "Y1" -> com.pingboost.app.util.tr("Tahunan (1 Tahun)", "Yearly (1 Year)")
+            "TR" -> com.pingboost.app.util.tr("Ujian (Trial)", "Trial")
             else -> if (code.startsWith("C", ignoreCase = true)) {
                 "Khas (${code.drop(1)} Hari)"
             } else {

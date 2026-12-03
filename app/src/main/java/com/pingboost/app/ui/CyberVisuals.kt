@@ -378,7 +378,7 @@ fun CyberLivePulseRibbon(snap: LiveBoostSnapshot) {
         active && snap.rrcActive -> "TURBO BOOST AKTIF · PING & RRC DIKUNCI"
         active -> "TEROWONG VPS/WG AKTIF · PING STABIL"
         engineOn -> "ENJIN PRO SEDIA · MOD ANTI-SLEEP AKTIF"
-        else -> "NETBOOST CYBER ENGINE · MOD PRESTASI TINGGI"
+        else -> com.pingboost.app.util.tr("NETBOOST CYBER ENGINE · MOD PRESTASI TINGGI", "NETBOOST CYBER ENGINE · HIGH PERFORMANCE MODE")
     }
     val accent = when {
         active -> Color(0xFF00E676)
@@ -626,7 +626,7 @@ fun CyberBoostHeroCard(modifier: Modifier = Modifier) {
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = if (active) "AKTIF" else "SEDIA",
+                        text = if (active) com.pingboost.app.util.tr("AKTIF", "ACTIVE") else com.pingboost.app.util.tr("SEDIA", "READY"),
                         color = Color(0xFFFFD600),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -649,7 +649,7 @@ fun CyberBoostHeroCard(modifier: Modifier = Modifier) {
                     text = if (active) {
                         "Terowong kelajuan tinggi aktif · Jitter & packet loss diminimumkan"
                     } else {
-                        "Panel Utama VPS/WG · Sedia pecut & stabilkan ping permainan"
+                        com.pingboost.app.util.tr("Panel Utama VPS/WG · Sedia pecut & stabilkan ping permainan", "Main VPS/WG Panel · Ready to boost & stabilize game ping")
                     },
                     color = Color(0xFFDCD3F5),
                     fontSize = 10.sp,

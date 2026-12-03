@@ -180,6 +180,26 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.71" -> com.pingboost.app.util.tr(
+            "• Bahasa Penuh (MS/EN/ZH): Terjemahan lengkap bilah lesen, banner Cyber Engine, tab Utama, Pro Engine & nota kemaskini\n• Kotak Kemaskini Neon Berwarna: Lencana versi & poin fitur berwarna kontras menggantikan teks putih biasa\n• Ikon Info (i) MTU & Pro Engine: Penerangan terperinci untuk MTU, Keepalive, Auto-Setup, Burst-Train P99, WARP Scan, RRC+DSCP & Dual-Path",
+            "• Full Localization (MS/EN/ZH): Complete translation across license bar, Cyber Engine banner, Home tab, Pro Engine & update notes\n• Colorful Neon Changelog Box: Version badge & color-coded feature highlights replacing plain white text\n• MTU & Pro Engine (i) Info Icons: Detailed guides for MTU, Keepalive, Auto-Setup, Burst-Train P99, WARP Scan, RRC+DSCP & Dual-Path"
+        )
+        "1.3.70" -> com.pingboost.app.util.tr(
+            "• Butang Info (i) Turbo Master: Ikon info pada hujung setiap pil fungsi dengan dialog penerangan terperinci\n• Rekod Kemaskini Lengkap: Senarai ciri baharu & penambahbaikan terperinci pada skrin Tetapan\n• Nota Release Automatik: Penyelarasan automatik RELEASE_NOTES.md dengan GitHub Release",
+            "• Turbo Master (i) Info Buttons: Info icon at the edge of every feature pill with detailed explanation dialogs\n• Full In-App Changelog: Detailed list of new features & improvements in Settings\n• Automated Release Notes: Auto-synced RELEASE_NOTES.md with GitHub Releases"
+        )
+        "1.3.69" -> com.pingboost.app.util.tr(
+            "• UDP Turbo Shield (Shield 2x): Penyamaran trafik QUIC/HTTP3 port UDP 443 + XOR anti-DPI telco\n• Penggandaan 2x UDP: Salinan berganda paket kecil (≤320 bait) dengan penyah-pendua automatik\n• Auto-Probe & Anti-Gelung: Sandaran automatik WireGuard jika port 443 tidak dicapai",
+            "• UDP Turbo Shield (Shield 2x): QUIC/HTTP3 UDP 443 mimicry + XOR anti-DPI telco bypass\n• 2x UDP Redundancy: Dual transmission for small game packets (≤320B) with auto-dedup\n• Auto-Probe & Anti-Loop: Smart fallback to WireGuard if port 443 is unreachable"
+        )
+        "1.3.68" -> com.pingboost.app.util.tr(
+            "• 5 Enjin Advance: Seamless Switch, Local DNS Cache (<1ms), URGENT_AUDIO, Thermal Guard & Anti-NAT Rebind",
+            "• 5 Advance Engines: Seamless Switch, Local DNS Cache (<1ms), URGENT_AUDIO, Thermal Guard & Anti-NAT Rebind"
+        )
+        "1.3.67" -> com.pingboost.app.util.tr(
+            "• 8 Ciri Low-Latency: Wi-Fi Lock, Instant Failover, Auto-Route, Direct Firewall, Auto-Boost DND & Path MTU",
+            "• 8 Low-Latency Features: Wi-Fi Lock, Instant Failover, Auto-Route, Direct Firewall, Auto-Boost DND & Path MTU"
+        )
         "1.3.58" -> "• Mod Direct Game Firewall baharu: sekat aplikasi latar belakang (anti-bufferbloat) sambil membiarkan permainan ikut laluan terus telco tanpa penalti ping VPN\n• Suis pantas Direct Firewall vs Terowong VPS/WG terus pada kad 1-Klik Turbo Master Pro"
         "1.3.42" -> "• Tab Utama (VPS/WG) kini di tengah bar navigasi sebagai panel utama (Monitor di sebelah kanan)\n• Latar belakang aurora Cyber Neon lut sinar berwarna-warni di semua 5 panel\n• Reaktor Ping Booster bergerak, osiloskop kestabilan & ribon telemetri hidup"
         "1.3.41" -> "• Panel VPS/WG dijadikan paparan utama sebaik sahaja app dibuka\n• Tema baharu Cyber Neon Luxury berwarna-warni dengan latar aurora bergerak pada semua panel\n• Reaktor Ping Booster HUD berputar, radar sonar & graf gelombang kestabilan langsung ketika aktif"
@@ -194,10 +214,6 @@ object AppUpdater {
         "1.3.32" -> "• Enjin NetBoost Pro: Burst-Train P99 + Auto-MTU Probing\n• Cellular RRC-State Warmer + Penandaan DSCP EF (WMM AC_VO)\n• Mod Dual-Path Wi-Fi + 5G Serentak (serasi pelayan relay Go VPS)"
         "1.3.31" -> "• Kemas kini dalam aplikasi lebih stabil dengan semakan versi, User-Agent, & FileProvider\n• Kad MTU & Keepalive kemas sebaris pada tab VPS/WG"
         "1.3.30" -> "• Baiki ralat kompilasi UI & paparkan butang pilihan MTU / Keepalive pada tab VPS/WG\n• Kemas kini nota perubahan v1.3.30"
-        "1.3.70" -> "• Ikon info (i) pada hujung setiap pil fungsi dalam kad Turbo Master Ultra (tekan untuk penerangan cara kerja, kesan ping/jitter & waktu terbaik)\n• Nota kemas kini lengkap automatik (v1.3.67–v1.3.70) pada skrin Tetapan & Kemaskini\n• Penyelarasan automatik RELEASE_NOTES.md dengan GitHub Release untuk setiap versi baharu"
-        "1.3.69" -> "• Enjin baharu UDP Turbo Shield (Shield 2x UDP): penyamaran trafik QUIC/HTTP3 pada port UDP 443 + XOR anti-DPI telco\n• Penggandaan paket 2x UDP Redundancy (≤320 bait) dengan penyah-pendua automatik (O(1) sliding window) untuk hapus packet loss\n• Auto-Probe & Auto-Fallback pintar serta perlindungan anti-gelung WireGuard"
-        "1.3.68" -> "• 5 Enjin Advance Android: Seamless Network Switch (Wi-Fi ↔ SIM), Local DNS Proxy & RAM Cache (<1ms), Thread Priority URGENT_AUDIO\n• Thermal Guard automatik (≥41°C), System Auto-Sync Freeze & Anti-NAT Rebind (instantEndpointRebind)\n• Bar telemetri langsung (status rangkaian, DNS cache, suhu bateri & kiraan NAT) pada kad Turbo Master Ultra"
-        "1.3.67" -> "• 8 Ciri Low-Latency Gaming: Wi-Fi Low-Latency Lock, Instant Failover, Auto-Route Pintar & Direct Game Firewall (suis UDP Sahaja)\n• Auto-Boost & Mod DND automatik apabila permainan dibuka\n• Dynamic Path MTU Discovery & pengesanan semua permainan terpasang dalam peranti"
         "1.3.29" -> "• Papar kad butang pilihan MTU & Keepalive secara terus pada tab VPS/WG\n• Terapkan nilai MTU & Keepalive pilihan pengguna semasa sambungan aktif"
         "1.3.28" -> "• Tambah Smart Bypass apabila laluan langsung lebih pantas daripada endpoint terowong\n• Pilihan profil MTU & Keepalive manual pada tab VPS/WG untuk Wi-Fi & Data"
         "1.3.27" -> "• Ukur RTT Test Game Route menggunakan UDP probe pantas ke endpoint WireGuard\n• Tambah rekod metrik sesi sambungan & nota kemaskini v1.3.27"
@@ -206,6 +222,6 @@ object AppUpdater {
         "1.3.24" -> "• Tukar rangkaian pantas (Wi-Fi <-> Data) via NetworkCallback\n• Paparan nota perubahan (Apa yang diupdate) pada ruangan update"
         "1.3.23" -> "• Katalog permainan diperluaskan & sokongan aplikasi tersuai (+ App) dalam Split Tunneling"
         "1.3.22" -> "• Statistik bateri (%), suhu (°C), dan isyarat Wi-Fi / 4G-5G pada Floating Overlay"
-        else -> "• Kemas kini kestabilan dan prestasi NetBoost."
+        else -> com.pingboost.app.util.tr("• Kemas kini kestabilan dan prestasi NetBoost.", "• NetBoost stability and performance improvements.")
     }
 }

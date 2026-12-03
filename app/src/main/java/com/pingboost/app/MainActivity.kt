@@ -259,7 +259,7 @@ fun NetBoostApp(
             NavigationBar(containerColor = Color(0xEB100A26)) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Game", fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Public, null) }, label = { Text(s.tabRegions, fontSize = 10.sp) }, colors = navColors())
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text("Utama (VPS/WG)", fontSize = 8.sp, maxLines = 1, softWrap = false) }, colors = navColors())
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.VpnKey, null) }, label = { Text(com.pingboost.app.util.tr("Utama (VPS/WG)", "Home (VPS/WG)", "主页 (VPS/WG)"), fontSize = 8.sp, maxLines = 1, softWrap = false) }, colors = navColors())
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Speed, null) }, label = { Text(s.tabMonitor, fontSize = 10.sp) }, colors = navColors())
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text(s.tabSettings, fontSize = 10.sp) }, colors = navColors())
             }
@@ -551,17 +551,16 @@ fun WireGuardVpsScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        tr("Profil MTU & Keepalive", "MTU & Keepalive Profile"),
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Aktif: MTU=$selectedMtu · KA=$selectedKa",
-                        color = TextMuted,
-                        fontSize = 12.sp
-                    )
+                    var mtuHelpKey by remember { mutableStateOf<String?>(null) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Profil MTU & Keepalive", "MTU & Keepalive Profile"), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            com.pingboost.app.ui.InfoPillTag("MTU ⓘ", Color(0xFF00E5FF)) { mtuHelpKey = "mtu" }
+                            com.pingboost.app.ui.InfoPillTag("KA ⓘ", Color(0xFF00E676)) { mtuHelpKey = "ka" }
+                        }
+                    }
+                    Text("${com.pingboost.app.util.tr("Aktif", "Active", "已启用")}: MTU=$selectedMtu · KA=$selectedKa", color = TextMuted, fontSize = 12.sp)
+                    mtuHelpKey?.let { com.pingboost.app.ui.ProGuideDialog(it) { mtuHelpKey = null } }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("Auto", "1280", "1320", "1380").forEach { m ->
                             Button(onClick = {
@@ -635,7 +634,7 @@ fun WireGuardVpsScreen(
                 val alreadyDone = proPrefs.getBoolean("warp_auto_ready_v2", false)
                 if (!alreadyDone && com.pingboost.app.net.WarpAutoProvisioner.needsAutoSetup(configText)) {
                     autoSetupLoading = true
-                    autoSetupStatus = "Menjana kunci WARP unik + Auto-MTU + Auto-KA + Dual-Path..."
+                    autoSetupStatus = com.pingboost.app.util.tr("Menjana kunci WARP unik + Auto-MTU + Auto-KA + Dual-Path...", "Generating unique WARP key + Auto-MTU + Auto-KA + Dual-Path...")
                     val res = com.pingboost.app.net.WarpAutoProvisioner.provisionUniqueWarpConfig(proCtx)
                     if (res.success) {
                         saveOptimalMtuKa(res.optimalMtu, res.optimalKa)
@@ -664,23 +663,22 @@ fun WireGuardVpsScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    var proHelpKey by remember { mutableStateOf<String?>(null) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("NetBoost Pro Engine (P99 · RRC · Dual-Path)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        com.pingboost.app.ui.InfoCircleBtn(Color(0xFF00E5FF), 24.dp) { proHelpKey = "overview" }
+                    }
                     Text(
-                        "NetBoost Pro Engine (P99 · RRC · Dual-Path)",
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "DSCP EF (WMM AC_VO) + Anti-Modem Sleep + Wi-Fi/5G Kembar",
+                        com.pingboost.app.util.tr("DSCP EF (WMM AC_VO) + Anti-Modem Sleep + Wi-Fi/5G Kembar", "DSCP EF (WMM AC_VO) + Anti-Modem Sleep + Dual Wi-Fi/5G"),
                         color = TextMuted,
                         fontSize = 11.sp
                     )
-                    Button(
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Button(
                         onClick = {
                             if (!autoSetupLoading) {
                                 proScope.launch {
                                     autoSetupLoading = true
-                                    autoSetupStatus = "Auto-Setup Penuh: WARP Unik + Endpoint + MTU + KA + Dual-Path..."
+                                    autoSetupStatus = com.pingboost.app.util.tr("Auto-Setup Penuh: WARP Unik + Endpoint + MTU + KA + Dual-Path...", "Full Auto-Setup: Unique WARP + Endpoint + MTU + KA + Dual-Path...")
                                     val res = com.pingboost.app.net.WarpAutoProvisioner.provisionUniqueWarpConfig(proCtx)
                                     if (res.success) {
                                         saveOptimalMtuKa(res.optimalMtu, res.optimalKa)
@@ -703,14 +701,14 @@ fun WireGuardVpsScreen(
                         colors = ButtonDefaults.buttonColors(AccentGreen)
                     ) {
                         Text(
-                            if (autoSetupLoading) "Menyediakan Auto-Setup Penuh..." else "Auto-Setup Penuh 1-Klik (WARP + MTU + KA)",
+                            if (autoSetupLoading) com.pingboost.app.util.tr("Menyediakan Auto-Setup Penuh...", "Running Full Auto-Setup...") else com.pingboost.app.util.tr("Auto-Setup Penuh 1-Klik (WARP + MTU + KA)", "1-Click Full Auto-Setup (WARP + MTU + KA)"),
                             color = Color.Black,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
                         )
-                    }
+                    } }; com.pingboost.app.ui.InfoCircleBtn(Color(0xFF00E676), 30.dp) { proHelpKey = "auto_setup" } }
                     if (autoSetupStatus.isNotEmpty()) {
                         Text(
                             text = autoSetupStatus,
@@ -718,7 +716,7 @@ fun WireGuardVpsScreen(
                             fontSize = 11.sp
                         )
                     }
-                    Button(
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Button(
                         onClick = {
                             if (!mtuKaLoading) {
                                 proScope.launch {
@@ -744,12 +742,12 @@ fun WireGuardVpsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (mtuKaLoading) "Mengesan MTU & KA Terpantas..." else "Auto-MTU + KA Terpantas (1-Klik)",
+                            if (mtuKaLoading) "Mengesan MTU & KA Terpantas..." else com.pingboost.app.util.tr("Auto-MTU + KA Terpantas (1-Klik)", "Fastest Auto-MTU + KA (1-Click)"),
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false
                         )
-                    }
+                    } }; com.pingboost.app.ui.InfoCircleBtn(Color(0xFFA855F7), 30.dp) { proHelpKey = "auto_mtu" } }
                     if (mtuKaStatus.isNotEmpty()) {
                         Text(
                             text = mtuKaStatus,
@@ -757,7 +755,7 @@ fun WireGuardVpsScreen(
                             fontSize = 11.sp
                         )
                     }
-                    Button(
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Button(
                         onClick = {
                             if (!burstLoading) {
                                 proScope.launch {
@@ -782,7 +780,7 @@ fun WireGuardVpsScreen(
                             maxLines = 1,
                             softWrap = false
                         )
-                    }
+                    } }; com.pingboost.app.ui.InfoCircleBtn(Color(0xFFFFD54F), 30.dp) { proHelpKey = "burst_p99" } }
                     if (burstSummary.isNotEmpty()) {
                         Text(
                             text = burstSummary + if (detectedMtu != null) "\n(MTU $detectedMtu disimpan automatik)" else "",
@@ -790,7 +788,7 @@ fun WireGuardVpsScreen(
                             fontSize = 11.sp
                         )
                     }
-                    Button(
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Button(
                         onClick = {
                             if (!scanLoading) {
                                 proScope.launch {
@@ -812,12 +810,12 @@ fun WireGuardVpsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (scanLoading) "Mengimbas Endpoint WARP..." else "Auto-Scan Endpoint WARP Terpantas",
+                            if (scanLoading) com.pingboost.app.util.tr("Mengimbas Endpoint WARP...", "Scanning WARP Endpoints...") else com.pingboost.app.util.tr("Auto-Scan Endpoint WARP Terpantas", "Auto-Scan Fastest WARP Endpoint"),
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false
                         )
-                    }
+                    } }; com.pingboost.app.ui.InfoCircleBtn(Color(0xFF00E5FF), 30.dp) { proHelpKey = "warp_scan" } }
                     if (scanSummary.isNotEmpty()) {
                         Text(
                             text = scanSummary,
@@ -880,7 +878,13 @@ fun WireGuardVpsScreen(
                         color = if (dualActive) AccentGreen else TextMuted,
                         fontSize = 11.sp
                     )
-                }
+                
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.pingboost.app.ui.InfoPillTag(com.pingboost.app.util.tr("ⓘ Info RRC+DSCP", "ⓘ RRC+DSCP Info"), Color(0xFF00E5FF), Modifier.weight(1f)) { proHelpKey = "rrc_dscp" }
+                        com.pingboost.app.ui.InfoPillTag(com.pingboost.app.util.tr("ⓘ Info Dual-Path", "ⓘ Dual-Path Info"), Color(0xFF00E676), Modifier.weight(1f)) { proHelpKey = "dual_path" }
+                    }
+                    proHelpKey?.let { com.pingboost.app.ui.ProGuideDialog(it) { proHelpKey = null } }
+}
             }
         }
 
@@ -1060,13 +1064,9 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                         Icon(Icons.Default.SystemUpdate, null, tint = Color(0xFF00E5FF))
                     }
                     if (statusText != null) Text(statusText!!, color = if (updateInfo?.hasUpdate == true) AccentGreen else TextMuted, fontSize = 13.sp)
-                    val notesToShow = updateInfo?.releaseNotes?.takeIf { it.isNotBlank() }
-                        ?: AppUpdater.notesForVersion(AppUpdater.getCurrentVersion(ctx))
-                    Text(
-                        text = "Apa yang diupdate:\n$notesToShow",
-                        color = TextMuted,
-                        fontSize = 12.sp
-                    )
+                    val notesToShow = if (updateInfo?.hasUpdate == true && !updateInfo?.releaseNotes.isNullOrBlank()) updateInfo!!.releaseNotes else AppUpdater.notesForVersion(AppUpdater.getCurrentVersion(ctx))
+                    val displayVerTag = if (updateInfo?.hasUpdate == true && !updateInfo?.latestVersion.isNullOrBlank()) "v${updateInfo!!.latestVersion}" else "v$currentVer"
+                    com.pingboost.app.ui.NeonChangelogBox(displayVerTag, notesToShow)
                     if (isDownloading) {
                         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AccentRed, trackColor = CardBorder)
                         Text("${s.downloading} $progress%", color = TextPrimary, fontSize = 12.sp)
@@ -1078,7 +1078,7 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                                     isChecking = true; statusText = s.checking
                                     val info = AppUpdater.checkLatestRelease(ctx)
                                     updateInfo = info
-                                    statusText = when { info.error != null -> "Ralat: ${info.error}"; info.hasUpdate -> "${s.updateFound} v${info.latestVersion}"; else -> s.upToDate }
+                                    statusText = when { info.error != null -> "${com.pingboost.app.util.tr("Ralat", "Error")}: ${info.error}"; info.hasUpdate -> "${s.updateFound} v${info.latestVersion}"; else -> s.upToDate }
                                     isChecking = false
                                 }
                             },
@@ -1090,7 +1090,7 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                                     scope.launch {
                                         isDownloading = true; progress = 0
                                         val err = AppUpdater.downloadAndInstall(ctx, updateInfo!!.downloadUrl) { p -> progress = p }
-                                        if (err != null) statusText = "Ralat: $err"
+                                        if (err != null) statusText = "${com.pingboost.app.util.tr("Ralat", "Error")}: $err"
                                         isDownloading = false
                                     }
                                 },
@@ -1120,7 +1120,7 @@ fun SettingsScreen(s: UiStrings, currentLang: AppLang, onSelectLang: (AppLang) -
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "BAHASA APLIKASI",
+                    text = com.pingboost.app.util.tr("BAHASA APLIKASI", "APP LANGUAGE", "应用语言"),
                     color = Color(0xFF00E5FF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,

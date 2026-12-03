@@ -1,6 +1,5 @@
-### Apa Yang Baharu & Penambahbaikan — NetBoost v1.3.70
+### NetBoost v1.3.71 — What's New / Apa Yang Baharu
 
-- **Butang Info (`i`) Pada Setiap Pil Fungsi:** Kesemua pil dalam kad *1-KLIK TURBO MASTER ULTRA* (`Direct FW`, `Auto-Route`, `VPS/WG`, `Wi-Fi+Sw`, `Sync Frz`, `Auto-Bst`, `UDP Game Sahaja`, `Shield 2x`, `ECS DNS`, dan `Zero-Blt`) kini dilengkapi ikon **`i`** di bahagian hujung kanan.
-- **Tetingkap Penerangan Terperinci:** Mengetuk ikon **`i`** memaparkan penerangan lengkap cara kerja fungsi, kesan terhadap ping/jitter, serta situasi terbaik mengaktifkannya tanpa menukar status ON/OFF pil.
-- **Rekod Kemas Kini Lengkap Dalam Aplikasi:** Kad *Tetapan & Kemaskini* kini memaparkan senarai terperinci semua fungsi baharu dan penambahbaikan terkini (`v1.3.67` – `v1.3.70`) menggantikan mesej umum satu baris.
-- **Nota Kemas Kini Automatik GitHub Release:** *Workflow* binaan kini membaca terus daripada `RELEASE_NOTES.md` supaya setiap kemas kini baharu selepas ini sentiasa memaparkan nota ciri lengkap semasa pengguna menekan *Semak Kemaskini*.
+- **Full Localization (MS / EN / ZH):** Completed English & multi-language translations across license bar, Cyber Engine banner, Boost Hero panel, bottom navigation (`Home (VPS/WG)`), App Language header, MTU/Keepalive, Pro Engine controls & update notes.
+- **Colorful Neon Changelog Box:** Replaced plain white update text with a glowing gradient-bordered card featuring `WHAT'S NEW` & version badges plus color-coded feature highlights.
+- **MTU, Keepalive & Pro Engine `(i)` Info Icons:** Added clickable `(i)` info dialogs for MTU, Keepalive, Auto-Setup 1-Click, Auto-MTU + KA, Burst-Train P99, WARP Auto-Scan, RRC+DSCP & Dual-Path.
