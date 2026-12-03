@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,6 +138,13 @@ private fun detectInstalledGames(context: Context, candidates: List<String>): Se
     return found
 }
 
+private data class FeatureHelpInfo(
+    val title: String,
+    val summary: String,
+    val impact: String,
+    val bestFor: String
+)
+
 @Composable
 fun TurboMasterCard() {
     val ctx = LocalContext.current
@@ -165,6 +174,162 @@ fun TurboMasterCard() {
     var syncFreezeOn by remember { mutableStateOf(true) }
     var turboShieldOn by remember { mutableStateOf(true) }
     var pendingDirectGames by remember { mutableStateOf(emptySet<String>()) }
+    var activeFeatureHelp by remember { mutableStateOf<FeatureHelpInfo?>(null) }
+
+    fun showFeatureHelp(key: String) {
+        activeFeatureHelp = when (key) {
+            "direct_fw" -> FeatureHelpInfo(
+                title = tr("Direct FW (Direct Game Firewall)", "Direct FW (Direct Game Firewall)"),
+                summary = tr(
+                    "Menyekat trafik internet semua aplikasi latar belakang (kemas kini, sandaran awan, media sosial) sementara permainan dibiarkan keluar terus melalui laluan asal telco tanpa melalui pelayan VPN luar.",
+                    "Blocks background app traffic (updates, cloud sync, social media) while keeping games on your direct ISP route without external VPN detour."
+                ),
+                impact = tr(
+                    "Menghapuskan bufferbloat peranti dan mengekalkan ping asal terendah tanpa penalti lonjakan laluan VPN.",
+                    "Eliminates local bufferbloat and preserves your lowest native ping without VPN routing overhead."
+                ),
+                bestFor = tr(
+                    "Sesuai digunakan apabila ping terus telco anda sudah rendah (bawah 45ms) dan stabil.",
+                    "Best when your direct telco ping is already low (under 45ms) and stable."
+                )
+            )
+            "auto_route" -> FeatureHelpInfo(
+                title = tr("Auto-Route Pintar", "Smart Auto-Route"),
+                summary = tr(
+                    "Mengukur ping dan jitter laluan terus telco berbanding pelayan VPS/WireGuard secara automatik selama 2 saat sebelum perlawanan, lalu mengaktifkan laluan yang paling pantas.",
+                    "Automatically compares direct telco ping and jitter against your VPS/WireGuard route for 2 seconds, then activates the faster path."
+                ),
+                impact = tr(
+                    "Mengelakkan anda tersalah pilih mod apabila laluan telco sesak secara tiba-tiba pada waktu malam.",
+                    "Prevents using a congested route automatically during sudden evening traffic spikes."
+                ),
+                bestFor = tr(
+                    "Sesuai sebagai mod harian 1-klik apabila anda sering bertukar lokasi atau rangkaian Wi-Fi dan data mudah alih.",
+                    "Best as a daily 1-click mode when frequently switching locations or Wi-Fi/mobile networks."
+                )
+            )
+            "vps_wg" -> FeatureHelpInfo(
+                title = tr("Terowong VPS/WG (WireGuard)", "VPS/WG Tunnel (WireGuard)"),
+                summary = tr(
+                    "Menghalakan trafik permainan terus melalui pelayan VPS WireGuard persendirian anda (contohnya Oracle Cloud Singapura) yang telah ditala dengan kernel gaming (fq_codel, BBR & DSCP EF).",
+                    "Routes game traffic directly through your private WireGuard VPS (e.g., Singapore) tuned with low-latency kernel settings (fq_codel, BBR & DSCP EF)."
+                ),
+                impact = tr(
+                    "Memintas laluan antarabangsa telco yang sesak (bad routing) dan menstabilkan jitter pada waktu puncak.",
+                    "Bypasses congested ISP peering routes and stabilizes jitter during peak hours."
+                ),
+                bestFor = tr(
+                    "Sesuai digunakan pada waktu puncak malam atau apabila laluan terus telco ke pelayan SEA mengalami ping tinggi.",
+                    "Best during evening peak hours or whenever direct ISP routing to SEA game servers spikes."
+                )
+            )
+            "wifi_switch" -> FeatureHelpInfo(
+                title = tr("Wi-Fi + Switch (Low-Latency & Failover)", "Wi-Fi + Switch (Low-Latency & Failover)"),
+                summary = tr(
+                    "Mengunci cip Wi-Fi pada mod prestasi rendah kependaman (WIFI_MODE_FULL_LOW_LATENCY) sambil meletakkan data SIM 4G/5G dalam keadaan sedia (standby) untuk peralihan pantas jika Wi-Fi merosot.",
+                    "Locks the Wi-Fi radio in low-latency mode while keeping cellular data on standby for rapid failover if Wi-Fi degrades."
+                ),
+                impact = tr(
+                    "Menghalang cip Wi-Fi daripada tidur (power-save micro-lag) dan mengurangkan risiko terputus perlawanan ketika Wi-Fi tidak stabil.",
+                    "Prevents Wi-Fi power-save micro-stutters and reduces match disconnects when Wi-Fi drops."
+                ),
+                bestFor = tr(
+                    "Digalakkan sentiasa AKTIF (ON) untuk semua sesi permainan di rumah atau pejabat.",
+                    "Recommended to stay ON for all gaming sessions."
+                )
+            )
+            "sync_freeze" -> FeatureHelpInfo(
+                title = tr("Sync Freeze (Pembeku Auto-Sync Sistem)", "Sync Freeze (System Auto-Sync Freeze)"),
+                summary = tr(
+                    "Membekukan penyegerakan latar belakang sistem Android (Google Sync, e-mel, sandaran foto) secara sementara sepanjang Boost aktif, dan memulihkannya semula sebaik Boost dimatikan.",
+                    "Temporarily pauses Android background auto-sync (Google Sync, email, cloud backup) while Boost is active and restores it automatically upon stop."
+                ),
+                impact = tr(
+                    "Menghentikan lonjakan ping rawak (ping spike) yang berpunca daripada muat naik latar belakang tanpa disedari.",
+                    "Stops random mid-match ping spikes caused by hidden background uploads."
+                ),
+                bestFor = tr(
+                    "Digalakkan sentiasa AKTIF (ON) semasa bermain perlawanan kompetitif (Ranked).",
+                    "Recommended ON during competitive ranked matches."
+                )
+            )
+            "auto_boost" -> FeatureHelpInfo(
+                title = tr("Auto-Boost & Mod DND", "Auto-Boost & DND Mode"),
+                summary = tr(
+                    "Memantau aplikasi yang dibuka di hadapan; sebaik permainan dilancarkan, NetBoost mengaktifkan Boost serta mod Jangan Ganggu (DND) secara automatik dan mematikannya apabila permainan ditutup.",
+                    "Watches foreground apps; automatically enables Boost and Do Not Disturb (DND) when a game launches, and turns both off when you exit."
+                ),
+                impact = tr(
+                    "Menghalang notifikasi pop-up dan panggilan yang mengganggu prestasi CPU/rangkaian secara automatik tanpa perlu buka NetBoost setiap kali.",
+                    "Blocks disruptive notifications automatically without needing to launch NetBoost manually each time."
+                ),
+                bestFor = tr(
+                    "Sesuai jika anda mahu pengalaman automatik penuh (memerlukan kebenaran Usage Access & DND).",
+                    "Best for hands-free automation (requires Usage Access & DND permission)."
+                )
+            )
+            "udp_only" -> FeatureHelpInfo(
+                title = tr("UDP Game Sahaja + DNS Cache <1ms", "UDP Game Only + <1ms DNS Cache"),
+                summary = tr(
+                    "Dalam mod Direct FW, menapis trafik permainan supaya hanya paket perlawanan UDP yang dipacu dengan keutamaan DSCP 0xB8, memintas carian DNS ke RAM (<1ms), dan menyekat muat turun sumber TCP semasa perlawanan.",
+                    "In Direct FW mode, accelerates game UDP packets with DSCP 0xB8, serves DNS from <1ms RAM cache, and blocks heavy in-game TCP asset downloads."
+                ),
+                impact = tr(
+                    "Mengurangkan jitter mendadak akibat muat turun fail sumber/iklan dalam permainan serta mempercepat resolusi pelayan.",
+                    "Prevents sudden jitter caused by background in-game asset downloads and speeds up server lookup."
+                ),
+                bestFor = tr(
+                    "Aktifkan SELEPAS masuk ke lobi atau semasa perlawanan; matikan sementara jika permainan gagal log masuk atau perlu muat turun patch.",
+                    "Enable AFTER entering lobby or during matches; turn OFF temporarily for game login or patch updates."
+                )
+            )
+            "shield_2x" -> FeatureHelpInfo(
+                title = tr("Shield 2x UDP (UDP Turbo Shield)", "Shield 2x UDP (UDP Turbo Shield)"),
+                summary = tr(
+                    "Menyamarkan paket WireGuard menyerupai trafik QUIC/HTTP3 pada port UDP 443 dengan penyamaran XOR bagi melepasi sekatan DPI telco, serta menghantar 2 salinan bagi paket permainan bersaiz kecil (≤320 bait) dengan penyah-pendua automatik.",
+                    "Wraps WireGuard packets to resemble QUIC/HTTP3 traffic on UDP port 443 with XOR masking to bypass ISP DPI throttling, and sends 2x redundant copies of small game packets (≤320 bytes) with automatic deduplication."
+                ),
+                impact = tr(
+                    "Menghapuskan packet loss 1%–5% (tiada teleport/rubber-banding) dan mengelak sekatan kelajuan VPN pada waktu puncak.",
+                    "Eliminates 1%–5% packet loss (stopping teleport/rubber-banding) and bypasses peak-hour VPN throttling."
+                ),
+                bestFor = tr(
+                    "Sesuai diaktifkan pada VPS sendiri yang menjalankan daemon netboost-shield port 443, terutamanya ketika data mudah alih tidak stabil atau waktu puncak malam.",
+                    "Best on your private VPS running netboost-shield on UDP 443, especially on unstable mobile data or peak hours."
+                )
+            )
+            "ecs_dns" -> FeatureHelpInfo(
+                title = tr("ECS DNS (EDNS Client Subnet SEA)", "ECS DNS (SEA Low-Latency DNS)"),
+                summary = tr(
+                    "Menetapkan pelayan DNS pantas berhampiran rantau Asia Tenggara (1.1.1.1 / 8.8.8.8) di dalam profil WireGuard supaya nama domain permainan diselesaikan ke pelayan game terdekat di Singapura/Malaysia.",
+                    "Configures fast Southeast Asia DNS resolvers inside your WireGuard profile so game domains resolve to the nearest Singapore/Malaysia game nodes."
+                ),
+                impact = tr(
+                    "Mengelakkan permainan tersalah sambung ke pelayan jauh (seperti Eropah/US) dan mempercepat masa pemuatan lobi.",
+                    "Prevents matchmaking into distant regions and speeds up lobby loading."
+                ),
+                bestFor = tr(
+                    "Aktifkan jika anda sering mendapat lobi pelayan luar negara atau carian pelayan terasa perlahan semasa menggunakan VPS.",
+                    "Enable if you occasionally match into distant servers or experience slow DNS resolution over VPS."
+                )
+            )
+            else -> FeatureHelpInfo(
+                title = tr("Zero-Bloat (Full Tunnel Control)", "Zero-Bloat (Full Tunnel Control)"),
+                summary = tr(
+                    "Menyalurkan trafik semua aplikasi melalui terowong VPS (bukan permainan sahaja) supaya penjadual anti-bufferbloat fq_codel di VPS dapat mengawal keseluruhan trafik telefon.",
+                    "Routes all device traffic through the VPS tunnel (instead of split-tunneling games only) so the VPS fq_codel anti-bufferbloat queue shapes all traffic."
+                ),
+                impact = tr(
+                    "Menghalang aplikasi lain yang masih berjalan daripada mengganggu barisan paket permainan di sisi pelayan, dengan sedikit peningkatan penggunaan data VPS.",
+                    "Prevents other active apps from congesting game packets at the server queue, at slightly higher VPS bandwidth usage."
+                ),
+                bestFor = tr(
+                    "Aktifkan jika mod Split Tunneling biasa masih terganggu oleh aplikasi latar belakang; biarkan OFF jika mahu hanya permainan melalui VPS.",
+                    "Enable if background apps still disrupt split tunneling; leave OFF to tunnel games only."
+                )
+            )
+        }
+    }
 
     fun activateAdvanceGuards() {
         if (wifiLowLatencyOn) {
@@ -514,6 +679,62 @@ fun TurboMasterCard() {
         )
     }
 
+    activeFeatureHelp?.let { info ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { activeFeatureHelp = null },
+            containerColor = Color(0xFF10152C),
+            titleContentColor = Color(0xFF00E5FF),
+            textContentColor = Color(0xFFE2E8F0),
+            title = {
+                Text(
+                    text = "ℹ️ ${info.title}",
+                    color = Color(0xFF00E5FF),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = tr("Fungsi & Cara Kerja:", "Function & How It Works:"),
+                        color = Color(0xFF00E676),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(text = info.summary, color = Color(0xFFE2E8F0), fontSize = 12.sp, lineHeight = 17.sp)
+
+                    Text(
+                        text = tr("Kesan Kepada Ping / Jitter:", "Impact on Ping / Jitter:"),
+                        color = Color(0xFFFFD54F),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(text = info.impact, color = Color(0xFFE2E8F0), fontSize = 12.sp, lineHeight = 17.sp)
+
+                    Text(
+                        text = tr("Bila Sesuai Diaktifkan:", "Best Used When:"),
+                        color = Color(0xFF38BDF8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(text = info.bestFor, color = Color(0xFFE2E8F0), fontSize = 12.sp, lineHeight = 17.sp)
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { activeFeatureHelp = null }) {
+                    Text(
+                        text = tr("Faham", "Got It"),
+                        color = Color(0xFF00E5FF),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
+    }
+
     val headerAccent = when (routeMode) {
         0 -> Color(0xFF00E5FF)
         1 -> Color(0xFFFFD54F)
@@ -602,26 +823,44 @@ fun TurboMasterCard() {
             }
         }
 
-        // Pilihan 3 Mod Utama: Direct FW | Auto-Route | VPS/WG
+        // Pilihan 3 Mod Utama: Direct FW | Auto-Route | VPS/WG (dengan ikon i)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            TurboFeaturePill(tr("Direct FW", "Direct FW"), routeMode == 0, Color(0xFF00E5FF), Modifier.weight(1f)) {
+            TurboFeaturePill(
+                label = tr("Direct FW", "Direct FW"),
+                active = routeMode == 0,
+                color = Color(0xFF00E5FF),
+                modifier = Modifier.weight(1f),
+                onInfoClick = { showFeatureHelp("direct_fw") }
+            ) {
                 routeMode = 0
                 statusText = tr(
                     "Direct Firewall: Game keluar laluan terus telco tanpa penalti VPN; aplikasi latar belakang disekat.",
                     "Direct Firewall: Games use your direct telco route without VPN penalty; background apps are blocked."
                 )
             }
-            TurboFeaturePill(tr("Auto-Route", "Auto-Route"), routeMode == 1, Color(0xFFFFD54F), Modifier.weight(1f)) {
+            TurboFeaturePill(
+                label = tr("Auto-Route", "Auto-Route"),
+                active = routeMode == 1,
+                color = Color(0xFFFFD54F),
+                modifier = Modifier.weight(1f),
+                onInfoClick = { showFeatureHelp("auto_route") }
+            ) {
                 routeMode = 1
                 statusText = tr(
                     "Auto-Route Pintar: Uji laluan terus telco vs VPS selama 2 saat dan pilih mod ping terendah secara automatik.",
                     "Smart Auto-Route: Probes direct telco vs VPS for 2s and automatically activates the lowest-ping route."
                 )
             }
-            TurboFeaturePill(tr("VPS/WG", "VPS/WG"), routeMode == 2, Color(0xFF00E676), Modifier.weight(1f)) {
+            TurboFeaturePill(
+                label = tr("VPS/WG", "VPS/WG"),
+                active = routeMode == 2,
+                color = Color(0xFF00E676),
+                modifier = Modifier.weight(1f),
+                onInfoClick = { showFeatureHelp("vps_wg") }
+            ) {
                 routeMode = 2
                 statusText = tr(
                     "Mod VPS/WG: Lalukan trafik game melalui WireGuard + UDP Turbo Shield (QUIC 443 & 2x Redundancy).",
@@ -642,16 +881,16 @@ fun TurboMasterCard() {
             Text(
                 text = when (routeMode) {
                     0 -> tr(
-                        "ℹ️ Direct Firewall: Menyekat trafik latar belakang supaya game kekal pada laluan terus telco. Hidupkan 'UDP Game Sahaja' semasa perlawanan untuk mengaktifkan DNS Cache <1ms & sekatan muat turun TCP.",
-                        "ℹ️ Direct Firewall: Blocks background apps so games stay on your direct telco route. Enable 'UDP Game Only' during matches to activate <1ms DNS Cache & TCP download blocking."
+                        "ℹ️ Direct Firewall: Menyekat trafik latar belakang supaya game kekal pada laluan terus telco. Tekan ikon (i) di hujung mana-mana pil untuk penerangan penuh.",
+                        "ℹ️ Direct Firewall: Blocks background apps so games stay on your direct telco route. Tap the (i) icon on any pill for full details."
                     )
                     1 -> tr(
-                        "ℹ️ Auto-Route Pintar: Mengukur ping & jitter laluan terus telco berbanding VPS secara automatik dan memilih laluan terbaik untuk perlawanan.",
-                        "ℹ️ Smart Auto-Route: Automatically compares direct telco ping & jitter against your VPS and picks the best path."
+                        "ℹ️ Auto-Route Pintar: Mengukur ping & jitter laluan terus telco berbanding VPS secara automatik. Tekan ikon (i) di hujung mana-mana pil untuk penerangan penuh.",
+                        "ℹ️ Smart Auto-Route: Automatically compares direct telco vs VPS ping & jitter. Tap the (i) icon on any pill for full details."
                     )
                     else -> tr(
-                        "ℹ️ Terowong VPS/WG + Shield 2x: Menyamarkan trafik WireGuard sebagai QUIC (UDP 443) bagi mengelak sekatan telco dan menggandakan paket UDP kecil untuk menghapuskan packet loss.",
-                        "ℹ️ VPS/WG + Shield 2x: Disguises WireGuard as QUIC (UDP 443) to bypass telco throttling and duplicates small UDP packets to eliminate packet loss."
+                        "ℹ️ Terowong VPS/WG + Shield 2x: Menyamarkan WireGuard sebagai QUIC (UDP 443) & menggandakan paket UDP kecil. Tekan ikon (i) di hujung mana-mana pil untuk penerangan penuh.",
+                        "ℹ️ VPS/WG + Shield 2x: Disguises WireGuard as QUIC (UDP 443) & duplicates small UDP packets. Tap the (i) icon on any pill for full details."
                     )
                 },
                 color = Color(0xFFE0E7FF),
@@ -660,16 +899,17 @@ fun TurboMasterCard() {
             )
         }
 
-        // Pil ciri lanjutan: Wi-Fi Lock + Seamless Switch, Sync Freeze, Auto-Boost DND
+        // Pil ciri lanjutan: Wi-Fi + Switch, Sync Freeze, Auto-Boost (dengan ikon i)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             TurboFeaturePill(
-                label = tr("Wi-Fi + Switch", "Wi-Fi + Switch"),
+                label = tr("Wi-Fi+Sw", "Wi-Fi+Sw"),
                 active = wifiLowLatencyOn,
                 color = Color(0xFF00E5FF),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onInfoClick = { showFeatureHelp("wifi_switch") }
             ) {
                 wifiLowLatencyOn = !wifiLowLatencyOn
                 if (!wifiLowLatencyOn) {
@@ -678,10 +918,11 @@ fun TurboMasterCard() {
                 }
             }
             TurboFeaturePill(
-                label = tr("Sync Freeze", "Sync Freeze"),
+                label = tr("Sync Frz", "Sync Frz"),
                 active = syncFreezeOn,
                 color = Color(0xFF00E676),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onInfoClick = { showFeatureHelp("sync_freeze") }
             ) {
                 syncFreezeOn = !syncFreezeOn
                 if (!syncFreezeOn) {
@@ -691,10 +932,11 @@ fun TurboMasterCard() {
                 }
             }
             TurboFeaturePill(
-                label = tr("Auto-Boost", "Auto-Boost"),
+                label = tr("Auto-Bst", "Auto-Bst"),
                 active = autoBoostGameOn,
                 color = Color(0xFFFFD54F),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onInfoClick = { showFeatureHelp("auto_boost") }
             ) {
                 val next = !autoBoostGameOn
                 if (next && !NetBoostUltraEngine.hasUsageStatsPermission(ctx)) {
@@ -726,7 +968,8 @@ fun TurboMasterCard() {
                     label = tr("UDP Game Sahaja + DNS Cache <1ms", "UDP Game Only + <1ms DNS Cache"),
                     active = udpOnlyGameMode,
                     color = Color(0xFFFF5252),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onInfoClick = { showFeatureHelp("udp_only") }
                 ) {
                     udpOnlyGameMode = !udpOnlyGameMode
                     statusText = if (udpOnlyGameMode) {
@@ -747,7 +990,13 @@ fun TurboMasterCard() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                TurboFeaturePill("Shield 2x UDP", turboShieldOn, Color(0xFF00E5FF), Modifier.weight(1f)) {
+                TurboFeaturePill(
+                    label = "Shield 2x",
+                    active = turboShieldOn,
+                    color = Color(0xFF00E5FF),
+                    modifier = Modifier.weight(1f),
+                    onInfoClick = { showFeatureHelp("shield_2x") }
+                ) {
                     turboShieldOn = !turboShieldOn
                     statusText = if (turboShieldOn) {
                         tr("UDP Turbo Shield ON: Penyamaran QUIC (port 443) & penggandaan 2x paket UDP kecil aktif.", "UDP Turbo Shield ON: QUIC mimicry (port 443) & 2x small UDP packet redundancy enabled.")
@@ -755,10 +1004,22 @@ fun TurboMasterCard() {
                         tr("UDP Turbo Shield OFF: Menggunakan terowong WireGuard terus tanpa pembalut tambahan.", "UDP Turbo Shield OFF: Using direct WireGuard tunnel without extra wrapper.")
                     }
                 }
-                TurboFeaturePill("ECS DNS", ecsSeaDnsOn, Color(0xFF00E676), Modifier.weight(1f)) {
+                TurboFeaturePill(
+                    label = "ECS DNS",
+                    active = ecsSeaDnsOn,
+                    color = Color(0xFF00E676),
+                    modifier = Modifier.weight(1f),
+                    onInfoClick = { showFeatureHelp("ecs_dns") }
+                ) {
                     ecsSeaDnsOn = !ecsSeaDnsOn
                 }
-                TurboFeaturePill("Zero-Bloat", zeroBufferbloatOn, Color(0xFFFF1E8A), Modifier.weight(1f)) {
+                TurboFeaturePill(
+                    label = "Zero-Blt",
+                    active = zeroBufferbloatOn,
+                    color = Color(0xFFFF1E8A),
+                    modifier = Modifier.weight(1f),
+                    onInfoClick = { showFeatureHelp("zero_bloat") }
+                ) {
                     zeroBufferbloatOn = !zeroBufferbloatOn
                     statusText = if (zeroBufferbloatOn) {
                         tr("Zero-Bloat ON: Semua trafik dikawal melalui terowong.", "Zero-Bloat ON: All traffic routed through tunnel.")
@@ -959,24 +1220,48 @@ private fun TurboFeaturePill(
     active: Boolean,
     color: Color,
     modifier: Modifier = Modifier,
+    onInfoClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    Box(
+    Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(if (active) color.copy(alpha = 0.22f) else Color(0x33141A33))
             .border(1.dp, if (active) color else Color(0x558A7FA8), RoundedCornerShape(50))
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
+            .padding(start = 7.dp, end = if (onInfoClick != null) 4.dp else 7.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = label,
             color = if (active) color else Color(0xFFB8C2E0),
-            fontSize = 10.sp,
+            fontSize = 9.5.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.weight(1f)
         )
+        if (onInfoClick != null) {
+            Spacer(Modifier.width(3.dp))
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(if (active) color.copy(alpha = 0.28f) else Color(0x662B3359))
+                    .border(0.8.dp, if (active) color else Color(0xAAA5B4FC), CircleShape)
+                    .clickable { onInfoClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "i",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    lineHeight = 10.sp
+                )
+            }
+        }
     }
 }
