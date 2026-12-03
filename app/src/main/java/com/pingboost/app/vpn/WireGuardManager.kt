@@ -415,7 +415,21 @@ PersistentKeepalive = 25"""
                 backend.setState(tunnel, Tunnel.State.DOWN, null)
             } catch (_: Exception) {
             }
-            val finalConfig = prepareConfig(configText, includedPackages, mode)
+            val rawFinalConfig = prepareConfig(configText, includedPackages, mode)
+            val finalConfig = if (com.pingboost.app.net.UdpTurboShieldProxy.isRunning &&
+                !rawFinalConfig.contains("IncludedApplications", ignoreCase = true)
+            ) {
+                if (rawFinalConfig.contains("ExcludedApplications", ignoreCase = true)) {
+                    if (rawFinalConfig.contains(appContext.packageName)) rawFinalConfig
+                    else rawFinalConfig.replace(Regex("(?i)ExcludedApplications\\s*=\\s*")) { m ->
+                        "${m.value}${appContext.packageName}, "
+                    }
+                } else {
+                    rawFinalConfig.replaceFirst("[Interface]", "[Interface]\nExcludedApplications = ${appContext.packageName}")
+                }
+            } else {
+                rawFinalConfig
+            }
             _lastAppliedConfig.value = finalConfig
             val config = Config.parse(BufferedReader(StringReader(finalConfig)))
             val state = backend.setState(tunnel, Tunnel.State.UP, config)
@@ -447,6 +461,7 @@ PersistentKeepalive = 25"""
     }
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {
+        com.pingboost.app.net.UdpTurboShieldProxy.stop()
         _desiredConnected.value = false
         _reconnectStatus.value = null
         stopWatchdog()

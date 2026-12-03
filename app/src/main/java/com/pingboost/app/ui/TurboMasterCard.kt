@@ -54,6 +54,7 @@ import com.pingboost.app.net.DirectGameFirewallService
 import com.pingboost.app.util.tr
 import com.pingboost.app.net.NetBoostProEngine
 import com.pingboost.app.net.NetBoostUltraEngine
+import com.pingboost.app.net.UdpTurboShieldProxy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -162,6 +163,7 @@ fun TurboMasterCard() {
     var wifiLowLatencyOn by remember { mutableStateOf(true) }
     var autoBoostGameOn by remember { mutableStateOf(NetBoostUltraEngine.autoBoostEnabled) }
     var syncFreezeOn by remember { mutableStateOf(true) }
+    var turboShieldOn by remember { mutableStateOf(true) }
     var pendingDirectGames by remember { mutableStateOf(emptySet<String>()) }
 
     fun activateAdvanceGuards() {
@@ -179,6 +181,9 @@ fun TurboMasterCard() {
             NetBoostUltraEngine.freezeSystemAutoSync()
         }
         NetBoostUltraEngine.startAntiNatWatcher(ctx) {
+            if (UdpTurboShieldProxy.isRunning) {
+                UdpTurboShieldProxy.rebindUpstream()
+            }
             scope.launch {
                 TurboMasterBridge.onRebindWireGuard()
             }
@@ -186,6 +191,7 @@ fun TurboMasterCard() {
     }
 
     fun deactivateAdvanceGuards() {
+        UdpTurboShieldProxy.stop()
         NetBoostUltraEngine.releaseWifiLowLatencyLock()
         NetBoostUltraEngine.stopInstantFailoverWatcher(ctx)
         NetBoostUltraEngine.stopThermalGuard()
@@ -233,14 +239,14 @@ fun TurboMasterCard() {
             tr("1. Uji Perbandingan Telco vs VPS (2s)", "1. Compare Telco vs VPS Route (2s)"),
             tr("2. Kira Path MTU & Kestabilan Jitter", "2. Measure Path MTU & Jitter Stability"),
             tr("3. Kunci Seamless Switch & Sync Freeze", "3. Lock Seamless Switch & Sync Freeze"),
-            tr("4. Aktifkan Laluan Terpantas Automatik", "4. Engage Fastest Route Automatically"),
+            tr("4. Aktifkan Laluan Terpantas + Turbo Shield", "4. Engage Fastest Route + Turbo Shield"),
             tr("5. Aktifkan Thermal Guard, Anti-NAT & HUD", "5. Enable Thermal Guard, Anti-NAT & HUD")
         )
         else -> listOf(
-            tr("1. Imbas Wilayah Terpantas", "1. Scan Fastest Region"),
+            tr("1. Imbas Wilayah & Uji UDP Turbo Shield (443)", "1. Scan Region & Probe UDP Turbo Shield (443)"),
             tr("2. Sahkan Konfigurasi Asal & Split Game", "2. Verify Base Config & Split Game"),
             tr("3. Kunci Wi-Fi Lock, Sync Freeze & Anti-NAT", "3. Lock Wi-Fi, Sync Freeze & Anti-NAT"),
-            tr("4. Clean Restart & Kunci WireGuard VPS/WG", "4. Clean Restart & Lock WireGuard VPS/WG"),
+            tr("4. Clean Restart & Kunci WireGuard + Shield", "4. Clean Restart & Lock WireGuard + Shield"),
             tr("5. Semak Internet Sebenar (Auto-Rollback)", "5. Verify Real Internet (Auto-Rollback)")
         )
     }
@@ -294,6 +300,7 @@ fun TurboMasterCard() {
                 val mergedSplit = (TurboMasterBridge.getSplitPackages() + installedGames).toSet()
 
                 if (effectiveDirect) {
+                    UdpTurboShieldProxy.stop()
                     statusText = tr(
                         "Fasa 2/5: Menyenarai putih ${mergedSplit.size} game & memanaskan DNS Pinning...",
                         "Phase 2/5: Whitelisting ${mergedSplit.size} games & warming DNS Pinning..."
@@ -388,12 +395,8 @@ fun TurboMasterCard() {
                     NetBoostProEngine.evaluateAutoDualPath(ctx)
                     delay(150L)
 
-                    // FASA 4: Clean Restart & Kunci Terowong WireGuard
+                    // FASA 4: Clean Restart + UDP Turbo Shield (Auto-Probe & Fallback)
                     currentPhase = 4
-                    statusText = tr(
-                        "Fasa 4/5: Menghentikan sesi lama & mengunci WireGuard...",
-                        "Phase 4/5: Stopping old session & locking WireGuard..."
-                    )
                     if (DirectFirewallState.isActive) {
                         DirectGameFirewallService.stop(ctx)
                         delay(250L)
@@ -402,8 +405,44 @@ fun TurboMasterCard() {
                         TurboMasterBridge.onStopAllVpn()
                         delay(350L)
                     }
+
+                    var effectiveCfg = tunedCfg
+                    var shieldEngaged = false
+                    var shieldNote = ""
+                    if (turboShieldOn) {
+                        val epHost = extractEndpointHost(tunedCfg)
+                        val isWarpHost = epHost.isNullOrBlank() ||
+                            epHost.contains("cloudflareclient", ignoreCase = true) ||
+                            epHost.startsWith("162.159.") ||
+                            epHost == "127.0.0.1"
+                        if (!isWarpHost && epHost != null) {
+                            statusText = tr(
+                                "Fasa 4/5: Menguji UDP Turbo Shield ($epHost:443)...",
+                                "Phase 4/5: Probing UDP Turbo Shield ($epHost:443)..."
+                            )
+                            val probeMs = UdpTurboShieldProxy.probeServer(epHost, 443, 900)
+                            if (probeMs > 0L) {
+                                val lp = UdpTurboShieldProxy.start(epHost, 443)
+                                effectiveCfg = rewriteEndpointForShield(tunedCfg, "127.0.0.1:$lp")
+                                shieldEngaged = true
+                            } else {
+                                UdpTurboShieldProxy.stop()
+                                shieldNote = tr(" (Port 443 belum dibuka -> WG biasa)", " (Port 443 unreachable -> Direct WG)")
+                            }
+                        } else {
+                            UdpTurboShieldProxy.stop()
+                        }
+                    } else {
+                        UdpTurboShieldProxy.stop()
+                    }
+
+                    statusText = if (shieldEngaged) {
+                        tr("Fasa 4/5: Mengunci WireGuard + UDP Turbo Shield (QUIC + 2x UDP)...", "Phase 4/5: Locking WireGuard + UDP Turbo Shield (QUIC + 2x UDP)...")
+                    } else {
+                        tr("Fasa 4/5: Mengunci terowong WireGuard...", "Phase 4/5: Locking WireGuard tunnel...")
+                    }
                     val splitArg = if (zeroBufferbloatOn) emptySet() else mergedSplit
-                    TurboMasterBridge.onStartWireGuard(tunedCfg, splitArg)
+                    TurboMasterBridge.onStartWireGuard(effectiveCfg, splitArg)
                     delay(1200L)
 
                     // FASA 5: Semak Internet Sebenar + Auto-Rollback
@@ -428,12 +467,20 @@ fun TurboMasterCard() {
                             TurboMasterBridge.onEnableOverlay()
                         }
                         val regTxt = if (pickedRegion != null && pickedRegionMs > 0) "${pickedRegion.name} (${pickedRegionMs}ms)" else "Auto"
-                        val modeTag = if (routeMode == 1) "Auto-Route -> VPS/WG" else if (zeroBufferbloatOn) "VPS/WG + Zero-Bloat" else "VPS/WG Split Game"
+                        val shieldTag = if (shieldEngaged) " + Shield 2x" else ""
+                        val modeTag = if (routeMode == 1) "Auto-Route -> VPS/WG$shieldTag" else if (zeroBufferbloatOn) "VPS/WG$shieldTag + Zero-Bloat" else "VPS/WG$shieldTag"
                         summaryLine = "$modeTag • $regTxt • ${liveMs}ms OK"
-                        statusText = tr(
-                            "TURBO MASTER VPS/WG + 5 ENJIN ADVANCE AKTIF! Internet disahkan lancar.",
-                            "TURBO MASTER VPS/WG + 5 ADVANCE ENGINES ACTIVE! Internet verified smooth."
-                        )
+                        statusText = if (shieldEngaged) {
+                            tr(
+                                "UDP TURBO SHIELD AKTIF! Penyamaran QUIC (443) + 2x UDP Redundancy sedang melindungi permainan.",
+                                "UDP TURBO SHIELD ACTIVE! QUIC Mimicry (443) + 2x UDP Redundancy protecting your match."
+                            )
+                        } else {
+                            tr(
+                                "TURBO MASTER VPS/WG AKTIF!$shieldNote Internet disahkan lancar.",
+                                "TURBO MASTER VPS/WG ACTIVE!$shieldNote Internet verified smooth."
+                            )
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -524,8 +571,8 @@ fun TurboMasterCard() {
                     Text(
                         text = when (routeMode) {
                             0 -> tr("Direct FW • Seamless Switch • DNS <1ms", "Direct FW • Seamless Switch • DNS <1ms")
-                            1 -> tr("Auto-Route Pintar • Thermal & Sync Guard", "Smart Auto-Route • Thermal & Sync Guard")
-                            else -> tr("Terowong VPS/WG • Anti-NAT Rebind", "VPS/WG Tunnel • Anti-NAT Rebind")
+                            1 -> tr("Auto-Route Pintar • Turbo Shield 2x", "Smart Auto-Route • Turbo Shield 2x")
+                            else -> tr("VPS/WG • QUIC Shield • 2x Redundancy", "VPS/WG • QUIC Shield • 2x Redundancy")
                         },
                         color = Color(0xFFCBBEE6),
                         fontSize = 10.sp
@@ -542,7 +589,11 @@ fun TurboMasterCard() {
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = if (DirectFirewallState.isActive) "DIRECT FW" else tr("AKTIF", "ACTIVE"),
+                        text = when {
+                            UdpTurboShieldProxy.isRunning -> "SHIELD 2X"
+                            DirectFirewallState.isActive -> "DIRECT FW"
+                            else -> tr("AKTIF", "ACTIVE")
+                        },
                         color = Color(0xFF00E676),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -573,8 +624,8 @@ fun TurboMasterCard() {
             TurboFeaturePill(tr("VPS/WG", "VPS/WG"), routeMode == 2, Color(0xFF00E676), Modifier.weight(1f)) {
                 routeMode = 2
                 statusText = tr(
-                    "Mod VPS/WG: Lalukan trafik game melalui terowong WireGuard VPS/WARP pilihan anda.",
-                    "VPS/WG Mode: Routes selected game traffic through your WireGuard VPS/WARP tunnel."
+                    "Mod VPS/WG: Lalukan trafik game melalui WireGuard + UDP Turbo Shield (QUIC 443 & 2x Redundancy).",
+                    "VPS/WG Mode: Routes game traffic through WireGuard + UDP Turbo Shield (QUIC 443 & 2x Redundancy)."
                 )
             }
         }
@@ -595,12 +646,12 @@ fun TurboMasterCard() {
                         "ℹ️ Direct Firewall: Blocks background apps so games stay on your direct telco route. Enable 'UDP Game Only' during matches to activate <1ms DNS Cache & TCP download blocking."
                     )
                     1 -> tr(
-                        "ℹ️ Auto-Route Pintar: Mengukur ping & jitter laluan terus telco berbanding pelayan VPS secara automatik dan memilih laluan terbaik untuk perlawanan.",
-                        "ℹ️ Smart Auto-Route: Automatically compares direct telco ping & jitter against your VPS region and picks the best path."
+                        "ℹ️ Auto-Route Pintar: Mengukur ping & jitter laluan terus telco berbanding VPS secara automatik dan memilih laluan terbaik untuk perlawanan.",
+                        "ℹ️ Smart Auto-Route: Automatically compares direct telco ping & jitter against your VPS and picks the best path."
                     )
                     else -> tr(
-                        "ℹ️ Terowong VPS/WG: Melalukan trafik game terpilih melalui terowong WireGuard VPS/WARP dengan Anti-NAT Rebind automatik apabila rangkaian bertukar.",
-                        "ℹ️ VPS/WG Tunnel: Routes selected game traffic through your WireGuard VPS/WARP tunnel with automatic Anti-NAT Rebind on network handoffs."
+                        "ℹ️ Terowong VPS/WG + Shield 2x: Menyamarkan trafik WireGuard sebagai QUIC (UDP 443) bagi mengelak sekatan telco dan menggandakan paket UDP kecil untuk menghapuskan packet loss.",
+                        "ℹ️ VPS/WG + Shield 2x: Disguises WireGuard as QUIC (UDP 443) to bypass telco throttling and duplicates small UDP packets to eliminate packet loss."
                     )
                 },
                 color = Color(0xFFE0E7FF),
@@ -694,9 +745,17 @@ fun TurboMasterCard() {
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                TurboFeaturePill("ECS DNS (8.8.8.8)", ecsSeaDnsOn, Color(0xFF00E676), Modifier.weight(1f)) {
+                TurboFeaturePill("Shield 2x UDP", turboShieldOn, Color(0xFF00E5FF), Modifier.weight(1f)) {
+                    turboShieldOn = !turboShieldOn
+                    statusText = if (turboShieldOn) {
+                        tr("UDP Turbo Shield ON: Penyamaran QUIC (port 443) & penggandaan 2x paket UDP kecil aktif.", "UDP Turbo Shield ON: QUIC mimicry (port 443) & 2x small UDP packet redundancy enabled.")
+                    } else {
+                        tr("UDP Turbo Shield OFF: Menggunakan terowong WireGuard terus tanpa pembalut tambahan.", "UDP Turbo Shield OFF: Using direct WireGuard tunnel without extra wrapper.")
+                    }
+                }
+                TurboFeaturePill("ECS DNS", ecsSeaDnsOn, Color(0xFF00E676), Modifier.weight(1f)) {
                     ecsSeaDnsOn = !ecsSeaDnsOn
                 }
                 TurboFeaturePill("Zero-Bloat", zeroBufferbloatOn, Color(0xFFFF1E8A), Modifier.weight(1f)) {
@@ -710,7 +769,7 @@ fun TurboMasterCard() {
             }
         }
 
-        // Bar Telemetri Langsung 5 Enjin Advance apabila aktif
+        // Bar Telemetri Langsung Enjin Advance & Turbo Shield
         if (anyActive) {
             val tempTxt = if (NetBoostUltraEngine.batteryTempC > 0f) {
                 String.format("%.1f°C", NetBoostUltraEngine.batteryTempC)
@@ -732,7 +791,7 @@ fun TurboMasterCard() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "⚡ $switchStatus",
+                    text = if (UdpTurboShieldProxy.isRunning) "🛡️ 2x:${UdpTurboShieldProxy.dedupSavedCount}d" else "⚡ $switchStatus",
                     color = Color(0xFF00E5FF),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
@@ -864,6 +923,34 @@ fun TurboMasterCard() {
             lineHeight = 15.sp
         )
     }
+}
+
+private fun extractEndpointHost(cfg: String): String? {
+    val line = cfg.lines().firstOrNull { it.trim().startsWith("Endpoint", ignoreCase = true) && it.contains("=") } ?: return null
+    val rhs = line.substringAfter("=").trim().substringBefore(",").trim()
+    val lastColon = rhs.lastIndexOf(':')
+    if (lastColon <= 0) return null
+    return rhs.substring(0, lastColon).trim().removePrefix("[").removeSuffix("]")
+}
+
+private fun rewriteEndpointForShield(cfg: String, localEndpoint: String): String {
+    var hasMtu = false
+    val out = cfg.lines().map { line ->
+        val t = line.trim()
+        when {
+            t.startsWith("Endpoint", ignoreCase = true) && t.contains("=") -> "Endpoint = $localEndpoint"
+            t.startsWith("MTU", ignoreCase = true) && t.contains("=") -> {
+                hasMtu = true
+                "MTU = 1280"
+            }
+            else -> line
+        }
+    }.toMutableList()
+    if (!hasMtu) {
+        val idx = out.indexOfFirst { it.trim().equals("[Interface]", ignoreCase = true) }
+        if (idx != -1) out.add(idx + 1, "MTU = 1280")
+    }
+    return out.joinToString("\n")
 }
 
 @Composable
