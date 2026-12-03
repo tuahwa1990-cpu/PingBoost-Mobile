@@ -1,5 +1,7 @@
-### NetBoost v1.3.71 — What's New / Apa Yang Baharu
+### NetBoost v1.3.72 — Apa Yang Baharu / What's New
 
-- **Full Localization (MS / EN / ZH):** Completed English & multi-language translations across license bar, Cyber Engine banner, Boost Hero panel, bottom navigation (`Home (VPS/WG)`), App Language header, MTU/Keepalive, Pro Engine controls & update notes.
-- **Colorful Neon Changelog Box:** Replaced plain white update text with a glowing gradient-bordered card featuring `WHAT'S NEW` & version badges plus color-coded feature highlights.
-- **MTU, Keepalive & Pro Engine `(i)` Info Icons:** Added clickable `(i)` info dialogs for MTU, Keepalive, Auto-Setup 1-Click, Auto-MTU + KA, Burst-Train P99, WARP Auto-Scan, RRC+DSCP & Dual-Path.
+- **Pembaikan Sepanduk Atas Cyber Engine (Top Ribbon Language Sync):** Menambah penyegerakan bahasa automatik pada `CyberLivePulseRibbon` supaya status **`NETBOOST CYBER ENGINE · HIGH PERFORMANCE MODE`** dan semua status aktif sentiasa mengikut bahasa pilihan dengan serta-merta.
+- **Terjemahan Penuh 100% (77 Baki Teks Merentasi 10 Fail):**
+  - Skrin & pengesahan lesen (`LicenseGateScreen`, `LicenseManager`) termasuk semua mesej ralat lesen.
+  - Panel Wilayah (`Semua` -> `All`, `WILAYAH AKTIF` -> `ACTIVE REGION`) dan pilihan paparan *Floating Overlay* (`Suhu`/`Temp`, `Bateri`/`Battery`, `Isyarat`/`Signal`).
+  - Semua status WireGuard, *failover*, *Auto-MTU*, *Burst-Train P99*, *Dual-Path*, *WARP Auto-Setup*, dan `UDP Only`.

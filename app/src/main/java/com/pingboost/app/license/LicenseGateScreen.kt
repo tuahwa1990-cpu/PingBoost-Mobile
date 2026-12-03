@@ -186,14 +186,14 @@ private fun LicenseActivationFullScreen(
             fontFamily = FontFamily.Monospace
         )
         Text(
-            text = "Aktivasi Lesen",
+            text = com.pingboost.app.util.tr("Aktivasi Lesen", "License Activation"),
             color = Color.White,
             fontSize = 24.sp,
             fontWeight = FontWeight.ExtraBold
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Hantar Hardware ID di bawah kepada penjual untuk mendapatkan kunci lesen Bulanan atau Tahunan.",
+            text = com.pingboost.app.util.tr("Hantar Hardware ID di bawah kepada penjual untuk mendapatkan kunci lesen Bulanan atau Tahunan.", "Send the Hardware ID below to the seller to obtain your Monthly or Yearly license key."),
             color = TextMutedUi,
             fontSize = 12.sp,
             textAlign = TextAlign.Center
@@ -228,13 +228,13 @@ private fun LicenseActivationFullScreen(
                 onClick = {
                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cm?.setPrimaryClip(ClipData.newPlainText("NetBoost Hardware ID", status.hardwareId))
-                    copiedMsg = "Hardware ID disalin! Hantar kepada penjual sekarang."
+                    copiedMsg = com.pingboost.app.util.tr("Hardware ID disalin! Hantar kepada penjual sekarang.", "Hardware ID copied! Send it to the seller now.")
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(AccentPurpleUi)
             ) {
                 Text(
-                    text = "Salin Hardware ID",
+                    text = com.pingboost.app.util.tr("Salin Hardware ID", "Copy Hardware ID"),
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -256,7 +256,7 @@ private fun LicenseActivationFullScreen(
                 .padding(16.dp)
         ) {
             Text(
-                text = "AKTIFKAN LESEN",
+                text = com.pingboost.app.util.tr("AKTIFKAN LESEN", "ACTIVATE LICENSE"),
                 color = AccentPinkUi,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
@@ -271,7 +271,7 @@ private fun LicenseActivationFullScreen(
             ) {
                 if (keyInput.isEmpty()) {
                     Text(
-                        text = "Tampal kunci lesen (bermula NB1-...) di sini",
+                        text = com.pingboost.app.util.tr("Tampal kunci lesen (bermula NB1-...) di sini", "Paste license key (starts with NB1-...) here"),
                         color = Color(0xFF7D6F9B),
                         fontSize = 12.sp
                     )
@@ -303,7 +303,7 @@ private fun LicenseActivationFullScreen(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(Color(0xFF2D2152))
                 ) {
-                    Text("Tampal", color = AccentCyanUi, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(com.pingboost.app.util.tr("Tampal", "Paste"), color = AccentCyanUi, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Button(
@@ -320,7 +320,7 @@ private fun LicenseActivationFullScreen(
                     colors = ButtonDefaults.buttonColors(AccentGreenUi)
                 ) {
                     Text(
-                        "Aktifkan Lesen",
+                        com.pingboost.app.util.tr("Aktifkan Lesen", "Activate License"),
                         color = Color.Black,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -368,15 +368,15 @@ private fun LicenseManageOverlay(
                 .padding(16.dp)
         ) {
             Text(
-                text = "Maklumat Lesen NetBoost",
+                text = com.pingboost.app.util.tr("Maklumat Lesen NetBoost", "NetBoost License Info"),
                 color = AccentCyanUi,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text("Hardware ID: ${status.hardwareId}", color = AccentGreenUi, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-            Text("Pelan Aktif: ${status.planLabel}", color = Color.White, fontSize = 12.sp)
-            Text("Tamat Tempoh: ${status.expiryDateText} (Baki ${status.daysRemaining} hari)", color = TextMutedUi, fontSize = 12.sp)
+            Text(com.pingboost.app.util.tr("Pelan Aktif: ${status.planLabel}", "Active Plan: ${status.planLabel}"), color = Color.White, fontSize = 12.sp)
+            Text(com.pingboost.app.util.tr("Tamat Tempoh: ${status.expiryDateText} (Baki ${status.daysRemaining} hari)", "Expires: ${status.expiryDateText} (${status.daysRemaining} days left)"), color = TextMutedUi, fontSize = 12.sp)
 
             Spacer(modifier = Modifier.height(10.dp))
             Button(
@@ -388,11 +388,11 @@ private fun LicenseManageOverlay(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(AccentPurpleUi)
             ) {
-                Text("Salin Hardware ID", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(com.pingboost.app.util.tr("Salin Hardware ID", "Copy Hardware ID"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Perbaharui / Tukar Kunci Lesen:", color = TextMutedUi, fontSize = 11.sp)
+            Text(com.pingboost.app.util.tr("Perbaharui / Tukar Kunci Lesen:", "Renew / Change License Key:"), color = TextMutedUi, fontSize = 11.sp)
             Spacer(modifier = Modifier.height(6.dp))
             Box(
                 modifier = Modifier
@@ -402,7 +402,7 @@ private fun LicenseManageOverlay(
                     .padding(10.dp)
             ) {
                 if (newKey.isEmpty()) {
-                    Text("Tampal kunci lesen baharu (NB1-...)", color = Color(0xFF7D6F9B), fontSize = 11.sp)
+                    Text(com.pingboost.app.util.tr("Tampal kunci lesen baharu (NB1-...)", "Paste new license key (NB1-...)"), color = Color(0xFF7D6F9B), fontSize = 11.sp)
                 }
                 BasicTextField(
                     value = newKey,
@@ -421,7 +421,7 @@ private fun LicenseManageOverlay(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(Color(0xFF2D2152))
                 ) {
-                    Text("Tutup", color = Color.White, fontSize = 12.sp)
+                    Text(com.pingboost.app.util.tr("Tutup", "Close"), color = Color.White, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(

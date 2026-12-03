@@ -201,7 +201,7 @@ object NetBoostUltraEngine {
                 } else if (seamlessSwitchedToSim && onWifi && ms in 1..48 && jitter <= 14) {
                     seamlessSwitchedToSim = false
                     onSwitchUnderlyingNetwork?.invoke(null)
-                    val msg = "Wi-Fi Pulih (${ms}ms) • Kembali ke laluan Wi-Fi"
+                    val msg = com.pingboost.app.util.tr("Wi-Fi Pulih (${ms}ms) • Kembali ke laluan Wi-Fi", "Wi-Fi Recovered (${ms}ms) • Switched back to Wi-Fi")
                     failoverAlertText = msg
                     onAlert?.invoke(msg)
                 } else {

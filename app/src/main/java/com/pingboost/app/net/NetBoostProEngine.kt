@@ -56,7 +56,7 @@ data class BurstProbeResult(
         val displayHost = if (host.contains(":")) "[$host]" else host
         return "[$grade | $mode] $displayHost:$port\n" +
             "Avg ${avgStr}ms · P99 ${p99Str}ms · Jitter ${jitStr}ms · Loss ${lossPct}%\n" +
-            "Auto-MTU Optimum: $optimalMtu"
+            com.pingboost.app.util.tr("Auto-MTU Optimum: $optimalMtu", "Optimal Auto-MTU: $optimalMtu")
     }
 }
 
@@ -77,9 +77,9 @@ data class WarpEndpointResult(
         val directInfo = if (directMs != null) {
             val dStr = String.format(Locale.US, "%.1f", directMs)
             val verdict = if (avgMs + 3.0 < directMs) {
-                "Saranan: GUNA VPS (lebih pantas daripada Direct)"
+                com.pingboost.app.util.tr("Saranan: GUNA VPS (lebih pantas daripada Direct)", "Recommendation: USE VPS (faster than Direct)")
             } else {
-                "Saranan: Uji Direct (VPS OFF) jika ping game >30ms"
+                com.pingboost.app.util.tr("Saranan: Uji Direct (VPS OFF) jika ping game >30ms", "Recommendation: Test Direct (VPS OFF) if game ping >30ms")
             }
             "\nDirect 5G/4G: ${dStr}ms\n$verdict"
         } else ""
@@ -243,17 +243,17 @@ object NetBoostProEngine {
                 autoWifiPresent && autoCellPresent -> com.pingboost.app.util.tr("Auto Dual-Path: Sedia (Wi-Fi + Data SIM)", "Auto Dual-Path: Ready (Wi-Fi + Cellular)")
                 autoWifiPresent -> com.pingboost.app.util.tr("Auto Dual-Path: OFF (Wi-Fi sahaja)", "Auto Dual-Path: OFF (Wi-Fi only)")
                 autoCellPresent -> com.pingboost.app.util.tr("Auto Dual-Path: OFF (Data SIM sahaja)", "Auto Dual-Path: OFF (Cellular only)")
-                else -> "Dual-Path: Tidak aktif"
+                else -> com.pingboost.app.util.tr("Dual-Path: Tidak aktif", "Dual-Path: Inactive")
             }
         }
         val hasW = wifiNetwork != null || autoWifiPresent
         val hasC = cellNetwork != null || autoCellPresent
-        val relayTag = if (relayVerified.get()) "Relay VPS Aktif" else "Auto-ON Selamat"
+        val relayTag = if (relayVerified.get()) com.pingboost.app.util.tr("Relay VPS Aktif", "VPS Relay Active") else "Auto-ON Selamat"
         return when {
             hasW && hasC -> "Dual-Path ($relayTag): Wi-Fi + Data SIM serentak"
-            hasW -> "Dual-Path ($relayTag): Wi-Fi sahaja aktif"
-            hasC -> "Dual-Path ($relayTag): Data SIM sahaja aktif"
-            else -> "Dual-Path ($relayTag): Mengesan rangkaian..."
+            hasW -> com.pingboost.app.util.tr("Dual-Path ($relayTag): Wi-Fi sahaja aktif", "Dual-Path ($relayTag): Wi-Fi only active")
+            hasC -> com.pingboost.app.util.tr("Dual-Path ($relayTag): Data SIM sahaja aktif", "Dual-Path ($relayTag): Cellular only active")
+            else -> com.pingboost.app.util.tr("Dual-Path ($relayTag): Mengesan rangkaian...", "Dual-Path ($relayTag): Detecting network...")
         }
     }
 
@@ -459,7 +459,7 @@ object NetBoostProEngine {
             autoWifiPresent && autoCellPresent -> "Wi-Fi + Data SIM"
             isWifi -> "Wi-Fi"
             isCell -> "Data SIM 4G/5G"
-            else -> "Rangkaian Aktif"
+            else -> com.pingboost.app.util.tr("Rangkaian Aktif", "Active Network")
         }
 
         val probeTarget = if (host.isNotBlank()) host else "1.1.1.1"
@@ -634,7 +634,7 @@ object NetBoostProEngine {
             return@withContext BurstProbeResult(
                 host = host,
                 port = port,
-                mode = "Tiada Internet",
+                mode = com.pingboost.app.util.tr("Tiada Internet", "No Internet"),
                 avgMs = 0.0,
                 p50Ms = 0.0,
                 p99Ms = 0.0,

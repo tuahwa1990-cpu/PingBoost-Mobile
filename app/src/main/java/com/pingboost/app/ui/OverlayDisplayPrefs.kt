@@ -84,7 +84,7 @@ fun OverlayMetricSelectorRow() {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "PILIH PAPARAN OVERLAY (JIMAT RUANG SKRIN)",
+            text = com.pingboost.app.util.tr("PILIH PAPARAN OVERLAY (JIMAT RUANG SKRIN)", "CHOOSE OVERLAY DISPLAY (SAVE SCREEN SPACE)"),
             color = Color(0xFF00E5FF),
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -97,7 +97,7 @@ fun OverlayMetricSelectorRow() {
             OverlayChip("Ping & Jitter", OverlayDisplayPrefs.showPingJitter, Color(0xFF00E676), Modifier.weight(1f)) {
                 OverlayDisplayPrefs.setOption(ctx, "ping", !OverlayDisplayPrefs.showPingJitter)
             }
-            OverlayChip("Suhu", OverlayDisplayPrefs.showTemp, Color(0xFFFFD600), Modifier.weight(1f)) {
+            OverlayChip(com.pingboost.app.util.tr("Suhu", "Temp"), OverlayDisplayPrefs.showTemp, Color(0xFFFFD600), Modifier.weight(1f)) {
                 OverlayDisplayPrefs.setOption(ctx, "temp", !OverlayDisplayPrefs.showTemp)
             }
         }
@@ -105,10 +105,10 @@ fun OverlayMetricSelectorRow() {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OverlayChip("Bateri", OverlayDisplayPrefs.showBattery, Color(0xFF00E5FF), Modifier.weight(1f)) {
+            OverlayChip(com.pingboost.app.util.tr("Bateri", "Battery"), OverlayDisplayPrefs.showBattery, Color(0xFF00E5FF), Modifier.weight(1f)) {
                 OverlayDisplayPrefs.setOption(ctx, "battery", !OverlayDisplayPrefs.showBattery)
             }
-            OverlayChip("Isyarat", OverlayDisplayPrefs.showSignal, Color(0xFFFF1E8A), Modifier.weight(1f)) {
+            OverlayChip(com.pingboost.app.util.tr("Isyarat", "Signal"), OverlayDisplayPrefs.showSignal, Color(0xFFFF1E8A), Modifier.weight(1f)) {
                 OverlayDisplayPrefs.setOption(ctx, "signal", !OverlayDisplayPrefs.showSignal)
             }
         }

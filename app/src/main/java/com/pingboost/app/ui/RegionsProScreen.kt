@@ -390,7 +390,7 @@ fun RegionsProScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "WILAYAH AKTIF • ${if (isVpnActive) "VPS/WG" else "DIRECT"}",
+                                    text = "${com.pingboost.app.util.tr("WILAYAH AKTIF", "ACTIVE REGION")} • ${if (isVpnActive) "VPS/WG" else "DIRECT"}",
                                     color = Color(0xFF00E676),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,

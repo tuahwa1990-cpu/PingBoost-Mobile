@@ -525,7 +525,7 @@ fun TurboMasterCard() {
                         TurboMasterBridge.onEnableOverlay()
                     }
                     val modeTag = if (routeMode == 1) "Auto-Route -> Direct" else "Direct FW"
-                    val udpTag = if (udpOnlyGameMode) " • UDP Sahaja" else ""
+                    val udpTag = if (udpOnlyGameMode) com.pingboost.app.util.tr(" • UDP Sahaja", " • UDP Only") else ""
                     val liveTxt = if (liveMs > 0L) "${liveMs}ms" else "OK"
                     summaryLine = "$modeTag$udpTag • MTU $bestMtu • $liveTxt"
                     statusText = tr(
@@ -649,7 +649,7 @@ fun TurboMasterCard() {
                     }
                 }
             } catch (e: Exception) {
-                statusText = "Ralat penyelarasan: ${e.message ?: "Cuba lagi"}"
+                statusText = tr("Ralat penyelarasan: ${e.message ?: "Cuba lagi"}", "Sync error: ${e.message ?: "Try again"}")
             } finally {
                 running = false
             }

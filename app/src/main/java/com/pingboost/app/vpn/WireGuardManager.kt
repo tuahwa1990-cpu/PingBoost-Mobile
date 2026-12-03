@@ -52,7 +52,7 @@ class WireGuardManager(context: Context) {
         private val _lastAppliedConfig = MutableStateFlow("")
         val lastAppliedConfig: StateFlow<String> = _lastAppliedConfig
 
-        private val _activeSplitSummary = MutableStateFlow("Penuh (Tiada Split)")
+        private val _activeSplitSummary = MutableStateFlow(com.pingboost.app.util.tr("Penuh (Tiada Split)", "Full (No Split)"))
         val activeSplitSummary: StateFlow<String> = _activeSplitSummary
 
         private val _desiredConnected = MutableStateFlow(false)
@@ -264,7 +264,7 @@ PersistentKeepalive = 25"""
             .distinct()
 
         if (validPackages.isEmpty()) {
-            _activeSplitSummary.value = "Penuh (Tiada pakej sah aktif)"
+            _activeSplitSummary.value = com.pingboost.app.util.tr("Penuh (Tiada pakej sah aktif)", "Full (No valid active packages)")
             return normalizedLines.joinToString("\n")
         }
 
@@ -350,16 +350,16 @@ PersistentKeepalive = 25"""
                 val cfg = _lastAppliedConfig.value
                 if (cfg.isBlank()) return
                 monitorScope.launch {
-                    _reconnectStatus.value = "Menukar laluan rangkaian pantas..."
+                    _reconnectStatus.value = com.pingboost.app.util.tr("Menukar laluan rangkaian pantas...", "Fast-switching network route...")
                     try {
                         val config = Config.parse(BufferedReader(StringReader(cfg)))
                         backend.setState(tunnel, Tunnel.State.DOWN, config)
                         delay(250L)
                         val state = backend.setState(tunnel, Tunnel.State.UP, config)
                         _isWgActive.value = (state == Tunnel.State.UP)
-                        _reconnectStatus.value = if (_isWgActive.value) null else "Menyambung semula..."
+                        _reconnectStatus.value = if (_isWgActive.value) null else com.pingboost.app.util.tr("Menyambung semula...", "Reconnecting...")
                     } catch (e: Exception) {
-                        _reconnectStatus.value = "Ralat tukar rangkaian: ${e.message}"
+                        _reconnectStatus.value = com.pingboost.app.util.tr("Ralat tukar rangkaian: ${e.message}", "Network switch error: ${e.message}")
                     }
                 }
             }
@@ -507,7 +507,7 @@ PersistentKeepalive = 25"""
         if (endpoints.size <= 1) return false
         for ((index, ep) in endpoints.withIndex()) {
             if (index == 0) continue
-            _reconnectStatus.value = "Failover ke pelayan sandaran ($ep)..."
+            _reconnectStatus.value = com.pingboost.app.util.tr("Failover ke pelayan sandaran ($ep)...", "Failing over to backup server ($ep)...")
             try {
                 val candidate = buildConfigWithEndpoint(rawConfig, ep)
                 val parsed = Config.parse(BufferedReader(StringReader(candidate)))
@@ -515,12 +515,12 @@ PersistentKeepalive = 25"""
                 if (state == Tunnel.State.UP) {
                     _lastAppliedConfig.value = candidate
                     _isWgActive.value = true
-                    _reconnectStatus.value = "Aktif melalui endpoint sandaran: $ep"
+                    _reconnectStatus.value = com.pingboost.app.util.tr("Aktif melalui endpoint sandaran: $ep", "Active via backup endpoint: $ep")
                     return true
                 }
             } catch (_: Exception) {}
         }
-        _reconnectStatus.value = "Semua endpoint sandaran gagal dihubungi"
+        _reconnectStatus.value = com.pingboost.app.util.tr("Semua endpoint sandaran gagal dihubungi", "All backup endpoints unreachable")
         return false
     }
 

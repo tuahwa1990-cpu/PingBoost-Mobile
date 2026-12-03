@@ -157,7 +157,7 @@ object WarpAutoProvisioner {
             if (respJson == null) {
                 return@withContext WarpProvisionResult(
                     success = false,
-                    message = "Gagal daftar kunci WARP unik ($lastErr). Semak sambungan internet."
+                    message = com.pingboost.app.util.tr("Gagal daftar kunci WARP unik ($lastErr). Semak sambungan internet.", "Failed to register unique WARP key ($lastErr). Check your internet connection.")
                 )
             }
 
@@ -209,12 +209,12 @@ object WarpAutoProvisioner {
                 avgMs = best?.avgMs,
                 optimalMtu = optimalMtu,
                 optimalKa = optimalKa,
-                message = "Siap Penuh: $endpointHost:$endpointPort$msInfo\nMTU=$optimalMtu · KA=${optimalKa}s · RRC=ON · $dualInfo"
+                message = com.pingboost.app.util.tr("Siap Penuh: $endpointHost:$endpointPort$msInfo\nMTU=$optimalMtu · KA=${optimalKa}s · RRC=ON · $dualInfo", "Full Setup Ready: $endpointHost:$endpointPort$msInfo\nMTU=$optimalMtu · KA=${optimalKa}s · RRC=ON · $dualInfo")
             )
         } catch (e: Exception) {
             WarpProvisionResult(
                 success = false,
-                message = "Ralat Auto-Setup: ${e.message ?: e.javaClass.simpleName}"
+                message = com.pingboost.app.util.tr("Ralat Auto-Setup: ${e.message ?: e.javaClass.simpleName}", "Auto-Setup Error: ${e.message ?: e.javaClass.simpleName}")
             )
         }
     }

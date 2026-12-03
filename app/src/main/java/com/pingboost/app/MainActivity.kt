@@ -169,7 +169,7 @@ private suspend fun probeWireGuardEndpoint(
     }
     val port = hostPort.substringAfterLast(":", "2408").toIntOrNull() ?: 2408
     if (host.isEmpty()) {
-        return "VPS Aktif — $gamePkg masuk terowong VPS"
+        return com.pingboost.app.util.tr("VPS Aktif — $gamePkg masuk terowong VPS", "VPS Active — $gamePkg routed via VPS")
     }
     val rttMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
@@ -185,9 +185,9 @@ private suspend fun probeWireGuardEndpoint(
     }
     val modeTag = if (splitEnabled) "Selected Games" else "Full Tunnel"
     return if (rttMs != null) {
-        "VPS Aktif — $gamePkg routed to VPS (${rttMs}ms · $modeTag)"
+        com.pingboost.app.util.tr("VPS Aktif — $gamePkg routed to VPS (${rttMs}ms · $modeTag)", "VPS Active — $gamePkg routed to VPS (${rttMs}ms · $modeTag)")
     } else {
-        "VPS Aktif — $gamePkg melalui terowong ($modeTag)"
+        com.pingboost.app.util.tr("VPS Aktif — $gamePkg melalui terowong ($modeTag)", "VPS Active — $gamePkg routed via tunnel ($modeTag)")
     }
 }
 
@@ -644,7 +644,7 @@ fun WireGuardVpsScreen(
                         rrcActive = true
                         com.pingboost.app.net.NetBoostProEngine.evaluateAutoDualPath(proCtx)
                         proPrefs.edit().putBoolean("warp_auto_ready_v2", true).apply()
-                        autoSetupStatus = res.message + "\n(Konfigurasi .conf & profil dikemas kini automatik)"
+                        autoSetupStatus = res.message + com.pingboost.app.util.tr("\n(Konfigurasi .conf & profil dikemas kini automatik)", "\n(.conf configuration & profile updated automatically)")
                     } else {
                         autoSetupStatus = res.message
                     }
@@ -688,7 +688,7 @@ fun WireGuardVpsScreen(
                                         rrcActive = true
                                         com.pingboost.app.net.NetBoostProEngine.evaluateAutoDualPath(proCtx)
                                         proPrefs.edit().putBoolean("warp_auto_ready_v2", true).apply()
-                                        autoSetupStatus = res.message + "\n(Konfigurasi .conf & profil dikemas kini automatik)"
+                                        autoSetupStatus = res.message + com.pingboost.app.util.tr("\n(Konfigurasi .conf & profil dikemas kini automatik)", "\n(.conf configuration & profile updated automatically)")
                                     } else {
                                         autoSetupStatus = res.message
                                     }
@@ -721,7 +721,7 @@ fun WireGuardVpsScreen(
                             if (!mtuKaLoading) {
                                 proScope.launch {
                                     mtuKaLoading = true
-                                    mtuKaStatus = "Menguji MTU (1280/1320/1380) & Keepalive terpantas..."
+                                    mtuKaStatus = com.pingboost.app.util.tr("Menguji MTU (1280/1320/1380) & Keepalive terpantas...", "Testing fastest MTU (1280/1320/1380) & Keepalive...")
                                     val tuned = com.pingboost.app.net.NetBoostProEngine.autoTuneMtuAndKeepalive(proCtx, configText)
                                     saveOptimalMtuKa(tuned.optimalMtu, tuned.optimalKa)
                                     if (configText.isNotBlank()) {
@@ -742,7 +742,7 @@ fun WireGuardVpsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (mtuKaLoading) "Mengesan MTU & KA Terpantas..." else com.pingboost.app.util.tr("Auto-MTU + KA Terpantas (1-Klik)", "Fastest Auto-MTU + KA (1-Click)"),
+                            if (mtuKaLoading) com.pingboost.app.util.tr("Mengesan MTU & KA Terpantas...", "Detecting Fastest MTU & KA...") else com.pingboost.app.util.tr("Auto-MTU + KA Terpantas (1-Klik)", "Fastest Auto-MTU + KA (1-Click)"),
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false
@@ -760,7 +760,7 @@ fun WireGuardVpsScreen(
                             if (!burstLoading) {
                                 proScope.launch {
                                     burstLoading = true
-                                    burstSummary = "Mengukur Burst-Train P99 & Path-MTU..."
+                                    burstSummary = com.pingboost.app.util.tr("Mengukur Burst-Train P99 & Path-MTU...", "Measuring Burst-Train P99 & Path-MTU...")
                                     val res = com.pingboost.app.net.NetBoostProEngine.runBurstTrainAndMtuProbe(proCtx, configText)
                                     burstSummary = res.toSummary()
                                     detectedMtu = res.optimalMtu
@@ -783,7 +783,7 @@ fun WireGuardVpsScreen(
                     } }; com.pingboost.app.ui.InfoCircleBtn(Color(0xFFFFD54F), 30.dp) { proHelpKey = "burst_p99" } }
                     if (burstSummary.isNotEmpty()) {
                         Text(
-                            text = burstSummary + if (detectedMtu != null) "\n(MTU $detectedMtu disimpan automatik)" else "",
+                            text = burstSummary + if (detectedMtu != null) com.pingboost.app.util.tr("\n(MTU $detectedMtu disimpan automatik)", "\n(MTU $detectedMtu saved automatically)") else "",
                             color = AccentGreen,
                             fontSize = 11.sp
                         )
@@ -793,14 +793,14 @@ fun WireGuardVpsScreen(
                             if (!scanLoading) {
                                 proScope.launch {
                                     scanLoading = true
-                                    scanSummary = "Mengimbas 18 Endpoint WARP terpantas..."
+                                    scanSummary = com.pingboost.app.util.tr("Mengimbas 18 Endpoint WARP terpantas...", "Scanning 18 fastest WARP Endpoints...")
                                     val best = com.pingboost.app.net.NetBoostProEngine.scanFastestWarpEndpoint()
                                     if (best != null) {
                                         val updated = com.pingboost.app.net.NetBoostProEngine.replaceEndpoint(configText, best.ip, best.port)
                                         applyProConfig(updated)
-                                        scanSummary = best.toSummary() + "\n(Konfigurasi .conf & profil dikemas kini automatik)"
+                                        scanSummary = best.toSummary() + com.pingboost.app.util.tr("\n(Konfigurasi .conf & profil dikemas kini automatik)", "\n(.conf configuration & profile updated automatically)")
                                     } else {
-                                        scanSummary = "Gagal mengimbas Endpoint WARP. Semak sambungan internet."
+                                        scanSummary = com.pingboost.app.util.tr("Gagal mengimbas Endpoint WARP. Semak sambungan internet.", "Failed to scan WARP Endpoints. Check your internet connection.")
                                     }
                                     scanLoading = false
                                 }
@@ -853,7 +853,7 @@ fun WireGuardVpsScreen(
                                 if (dualActive) {
                                     com.pingboost.app.net.NetBoostProEngine.stopDualPath(proCtx)
                                     dualActive = false
-                                    dualStatus = "Dual-Path: Tidak aktif"
+                                    dualStatus = com.pingboost.app.util.tr("Dual-Path: Tidak aktif", "Dual-Path: Inactive")
                                 } else {
                                     com.pingboost.app.net.NetBoostProEngine.startDualPath(proCtx, configText) { st ->
                                         dualStatus = st

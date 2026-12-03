@@ -76,7 +76,7 @@ object LicenseManager {
             "Y1" -> com.pingboost.app.util.tr("Tahunan (1 Tahun)", "Yearly (1 Year)")
             "TR" -> com.pingboost.app.util.tr("Ujian (Trial)", "Trial")
             else -> if (code.startsWith("C", ignoreCase = true)) {
-                "Khas (${code.drop(1)} Hari)"
+                com.pingboost.app.util.tr("Khas (${code.drop(1)} Hari)", "Custom (${code.drop(1)} Days)")
             } else {
                 "Pro ($code)"
             }
@@ -117,14 +117,14 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Sila masukkan kunci lesen untuk mengaktifkan NetBoost."
+                errorMessage = com.pingboost.app.util.tr("Sila masukkan kunci lesen untuk mengaktifkan NetBoost.", "Please enter a license key to activate NetBoost.")
             )
         }
         if (!clean.startsWith("NB1-") || !clean.contains(".")) {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Format kunci lesen tidak sah. Pastikan salinan lengkap bermula dengan NB1-."
+                errorMessage = com.pingboost.app.util.tr("Format kunci lesen tidak sah. Pastikan salinan lengkap bermula dengan NB1-.", "Invalid license key format. Ensure the full key starts with NB1-.")
             )
         }
 
@@ -134,7 +134,7 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Struktur kunci lesen rosak atau tidak lengkap."
+                errorMessage = com.pingboost.app.util.tr("Struktur kunci lesen rosak atau tidak lengkap.", "License key structure is corrupted or incomplete.")
             )
         }
 
@@ -150,7 +150,7 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Kunci lesen tidak dapat dibaca. Semak semula salinan teks."
+                errorMessage = com.pingboost.app.util.tr("Kunci lesen tidak dapat dibaca. Semak semula salinan teks.", "Unable to read license key. Please check the copied text.")
             )
         }
 
@@ -169,7 +169,7 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Tandatangan lesen tidak sah atau telah diubah suai."
+                errorMessage = com.pingboost.app.util.tr("Tandatangan lesen tidak sah atau telah diubah suai.", "Invalid or tampered license signature.")
             )
         }
 
@@ -179,7 +179,7 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Versi lesen tidak disokong."
+                errorMessage = com.pingboost.app.util.tr("Versi lesen tidak disokong.", "Unsupported license version.")
             )
         }
 
@@ -191,7 +191,7 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Lesen ini bukan untuk telefon anda (Hardware ID tidak sepadan)."
+                errorMessage = com.pingboost.app.util.tr("Lesen ini bukan untuk telefon anda (Hardware ID tidak sepadan).", "This license is not for your device (Hardware ID mismatch).")
             )
         }
 
@@ -206,7 +206,7 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Tarikh tamat lesen tidak sah."
+                errorMessage = com.pingboost.app.util.tr("Tarikh tamat lesen tidak sah.", "Invalid license expiry date.")
             )
         }
 
@@ -218,7 +218,7 @@ object LicenseManager {
             return LicenseStatus(
                 isValid = false,
                 hardwareId = myHwid,
-                errorMessage = "Tarikh telefon telah diundur. Sila aktifkan tarikh & masa automatik."
+                errorMessage = com.pingboost.app.util.tr("Tarikh telefon telah diundur. Sila aktifkan tarikh & masa automatik.", "Device clock was rolled back. Please enable automatic date & time.")
             )
         }
 
@@ -240,7 +240,7 @@ object LicenseManager {
                 planLabel = planCodeToLabel(planCode),
                 expiryDateText = expDisplay,
                 daysRemaining = 0L,
-                errorMessage = "Lesen anda telah tamat tempoh pada $expDisplay. Sila hubungi penjual untuk pembaharuan."
+                errorMessage = com.pingboost.app.util.tr("Lesen anda telah tamat tempoh pada $expDisplay. Sila hubungi penjual untuk pembaharuan.", "Your license expired on $expDisplay. Please contact the seller to renew.")
             )
         }
 

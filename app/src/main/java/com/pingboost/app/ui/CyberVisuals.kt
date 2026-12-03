@@ -361,6 +361,12 @@ fun MiniCyberEqualizer(active: Boolean) {
  */
 @Composable
 fun CyberLivePulseRibbon(snap: LiveBoostSnapshot) {
+    val langSyncTick = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80L)
+        langSyncTick.intValue = 1
+    }
+    checkNotNull(com.pingboost.app.util.currentAppLang.takeIf { langSyncTick.intValue >= 0 })
     val active = snap.vpnActive
     val engineOn = snap.anyEngineActive
     val inf = rememberInfiniteTransition()
@@ -374,10 +380,10 @@ fun CyberLivePulseRibbon(snap: LiveBoostSnapshot) {
     )
 
     val label = when {
-        active && snap.dualActive -> "TURBO BOOST AKTIF · DUAL-PATH + RRC 450ms"
-        active && snap.rrcActive -> "TURBO BOOST AKTIF · PING & RRC DIKUNCI"
-        active -> "TEROWONG VPS/WG AKTIF · PING STABIL"
-        engineOn -> "ENJIN PRO SEDIA · MOD ANTI-SLEEP AKTIF"
+        active && snap.dualActive -> com.pingboost.app.util.tr("TURBO BOOST AKTIF · DUAL-PATH + RRC 450ms", "TURBO BOOST ACTIVE · DUAL-PATH + RRC 450ms")
+        active && snap.rrcActive -> com.pingboost.app.util.tr("TURBO BOOST AKTIF · PING & RRC DIKUNCI", "TURBO BOOST ACTIVE · PING & RRC LOCKED")
+        active -> com.pingboost.app.util.tr("TEROWONG VPS/WG AKTIF · PING STABIL", "VPS/WG TUNNEL ACTIVE · PING STABILIZED")
+        engineOn -> com.pingboost.app.util.tr("ENJIN PRO SEDIA · MOD ANTI-SLEEP AKTIF", "PRO ENGINE READY · ANTI-SLEEP MODE ACTIVE")
         else -> com.pingboost.app.util.tr("NETBOOST CYBER ENGINE · MOD PRESTASI TINGGI", "NETBOOST CYBER ENGINE · HIGH PERFORMANCE MODE")
     }
     val accent = when {
@@ -638,7 +644,7 @@ fun CyberBoostHeroCard(modifier: Modifier = Modifier) {
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (active) "NETBOOST TURBO AKTIF" else "NETBOOST PING BOOSTER",
+                    text = if (active) com.pingboost.app.util.tr("NETBOOST TURBO AKTIF", "NETBOOST TURBO ACTIVE") else "NETBOOST PING BOOSTER",
                     color = if (active) Color(0xFF00E676) else Color(0xFF00E5FF),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -647,7 +653,7 @@ fun CyberBoostHeroCard(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (active) {
-                        "Terowong kelajuan tinggi aktif · Jitter & packet loss diminimumkan"
+                        com.pingboost.app.util.tr("Terowong kelajuan tinggi aktif · Jitter & packet loss diminimumkan", "High-speed tunnel active · Jitter & packet loss minimized")
                     } else {
                         com.pingboost.app.util.tr("Panel Utama VPS/WG · Sedia pecut & stabilkan ping permainan", "Main VPS/WG Panel · Ready to boost & stabilize game ping")
                     },

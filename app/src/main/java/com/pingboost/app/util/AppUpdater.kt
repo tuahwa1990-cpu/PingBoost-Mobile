@@ -180,6 +180,10 @@ object AppUpdater {
     }
 
     fun notesForVersion(version: String): String = when (version.removePrefix("v").trim()) {
+        "1.3.72" -> com.pingboost.app.util.tr(
+            "• Baiki Sepanduk Atas Cyber Engine: Penyegerakan bahasa automatik supaya status ribon sentiasa mengikut bahasa pilihan\n• Terjemahan Penuh 77 Baki Teks (10 Fail): Skrin lesen & mesej ralat, tab wilayah (Semua/All), paparan Overlay, status WireGuard, Pro Engine & WARP Auto-Setup",
+            "• Cyber Engine Top Ribbon Fix: Automatic language sync so the top status banner always matches your selected language\n• Full 77-String Localization (10 Files): License activation & error dialogs, Regions filter (All/Active Region), Overlay preferences, WireGuard, Pro Engine & WARP Auto-Setup statuses"
+        )
         "1.3.71" -> com.pingboost.app.util.tr(
             "• Bahasa Penuh (MS/EN/ZH): Terjemahan lengkap bilah lesen, banner Cyber Engine, tab Utama, Pro Engine & nota kemaskini\n• Kotak Kemaskini Neon Berwarna: Lencana versi & poin fitur berwarna kontras menggantikan teks putih biasa\n• Ikon Info (i) MTU & Pro Engine: Penerangan terperinci untuk MTU, Keepalive, Auto-Setup, Burst-Train P99, WARP Scan, RRC+DSCP & Dual-Path",
             "• Full Localization (MS/EN/ZH): Complete translation across license bar, Cyber Engine banner, Home tab, Pro Engine & update notes\n• Colorful Neon Changelog Box: Version badge & color-coded feature highlights replacing plain white text\n• MTU & Pro Engine (i) Info Icons: Detailed guides for MTU, Keepalive, Auto-Setup, Burst-Train P99, WARP Scan, RRC+DSCP & Dual-Path"
